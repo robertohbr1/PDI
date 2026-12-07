@@ -139,7 +139,7 @@ erDiagram
 ## Seeds Idempotentes
 
 - **`seedIfEmpty(db, referenceDate)` (`src/server/db/seed.ts`)**: popula dados iniciais de v1 (colaboradores, ciclos, PDIs, objetivos, ações e check-ins) apenas se `employees` estiver vazia.
-- **`seedCatalogIfEmpty(db, referenceDate)` (`src/server/db/seedCatalog.ts`)**: popula trilhas, cargos, competências, vínculos de cargo, avaliações, 9-Box, sucessão, treinamentos, orçamentos, templates, eventos de workflow e notificações apenas se `career_tracks` estiver vazia.
+- **`seedCatalogIfEmpty(db, referenceDate)` (`src/server/db/seedCatalog.ts`)**: popula trilhas, cargos, competências, vínculos de cargo, avaliações 180°, 9-Box, calibração, sucessão, risco de retenção, treinamentos, alçadas, avaliações Kirkpatrick, orçamentos, templates, OKRs, feedbacks 180°, solicitações *Pull Feedback*, mentoria, compliance, eventos de workflow/auditoria e notificações apenas se `competencies` estiver vazia.
 - Ambos aceitam `referenceDate` (padrão data atual) para manter testes determinísticos e podem ser disparados via `npm run seed` (`src/server/db/runSeed.ts`).
 
 ## Como Criar uma Nova Migração (v7+)

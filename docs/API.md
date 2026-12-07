@@ -43,7 +43,8 @@ Tratado centralmente por `src/server/middleware/errorHandler.ts`:
 | `400` | `INVALID_EVIDENCE_FILE` | Extensão não permitida, arquivo vazio ou maior que 5 MB |
 | `400` | `JUSTIFICATION_REQUIRED` | Alteração de nota ou reabertura de calibração 9-Box sem justificativa mínima (5 caracteres) |
 | `400` | `NO_PENDING_ACTIONS_TO_CARRY_OVER` | Tentativa de executar carry-over em PDI sem ações pendentes |
-| `404` | `*_NOT_FOUND` | Recurso não encontrado (`EMPLOYEE_NOT_FOUND`, `CYCLE_NOT_FOUND`, `PDI_NOT_FOUND`, `OBJECTIVE_NOT_FOUND`, `ACTION_NOT_FOUND`, `CHECKIN_NOT_FOUND`, `TRACK_NOT_FOUND`, `POSITION_NOT_FOUND`, `COMPETENCY_NOT_FOUND`, `ASSESSMENT_TARGET_NOT_FOUND`, `REVIEW_NOT_FOUND`, `CANDIDATE_NOT_FOUND`, `RETENTION_RISK_NOT_FOUND`, `FEEDBACK_NOT_FOUND`, `OKR_NOT_FOUND`, `TRAINING_NOT_FOUND`, `TRAINING_REQUEST_NOT_FOUND`, `TRAINING_EVALUATION_NOT_FOUND`, `MENTOR_NOT_FOUND`, `MENTORSHIP_REQUEST_NOT_FOUND`, `MENTORSHIP_SESSION_NOT_FOUND`, `COMPLIANCE_REQUIREMENT_NOT_FOUND`, `CERTIFICATION_NOT_FOUND`, `BUDGET_NOT_FOUND`, `EVIDENCE_NOT_FOUND`, `NOTIFICATION_NOT_FOUND`, `TEMPLATE_NOT_FOUND`) |
+| `400` | `FEEDBACK_EMPLOYEE_MISMATCH` | Tentativa de gerar PDI agrupando feedback de outro colaborador |
+| `404` | `*_NOT_FOUND` | Recurso não encontrado (`EMPLOYEE_NOT_FOUND`, `CYCLE_NOT_FOUND`, `PDI_NOT_FOUND`, `OBJECTIVE_NOT_FOUND`, `ACTION_NOT_FOUND`, `CHECKIN_NOT_FOUND`, `TRACK_NOT_FOUND`, `POSITION_NOT_FOUND`, `COMPETENCY_NOT_FOUND`, `ASSESSMENT_TARGET_NOT_FOUND`, `REVIEW_NOT_FOUND`, `CANDIDATE_NOT_FOUND`, `RETENTION_RISK_NOT_FOUND`, `FEEDBACK_NOT_FOUND`, `FEEDBACK_REQUEST_NOT_FOUND`, `OKR_NOT_FOUND`, `TRAINING_NOT_FOUND`, `TRAINING_REQUEST_NOT_FOUND`, `TRAINING_EVALUATION_NOT_FOUND`, `MENTOR_NOT_FOUND`, `MENTORSHIP_REQUEST_NOT_FOUND`, `MENTORSHIP_SESSION_NOT_FOUND`, `COMPLIANCE_REQUIREMENT_NOT_FOUND`, `CERTIFICATION_NOT_FOUND`, `BUDGET_NOT_FOUND`, `EVIDENCE_NOT_FOUND`, `NOTIFICATION_NOT_FOUND`, `TEMPLATE_NOT_FOUND`) |
 | `409` | `DUPLICATE_EMAIL` | Tentativa de cadastrar/atualizar colaborador com e-mail já existente |
 | `409` | `DUPLICATE_RECORD` | Violação de restrição `UNIQUE` no SQLite |
 | `409` | `REFERENTIAL_CONFLICT` | Violação de `FOREIGN KEY` (ex.: excluir colaborador/ciclo com PDI vinculado) |
@@ -52,6 +53,10 @@ Tratado centralmente por `src/server/middleware/errorHandler.ts`:
 | `409` | `INVALID_TRAINING_REQUEST_TRANSITION` | Papel sem permissão ou transição inválida na alçada de treinamento |
 | `409` | `INVALID_MENTORSHIP_TRANSITION` | Transição inválida em solicitação/sessão de mentoria |
 | `409` | `MENTOR_CAPACITY_REACHED` | Mentor atingiu o limite máximo de mentorias ativas (`maxMentees`) |
+| `409` | `FEEDBACK_NOT_SHARED` | Tentativa de registrar ciência/resposta em feedback ainda privado ou em rascunho |
+| `409` | `FEEDBACK_DRAFT_CANNOT_CONVERT` | Tentativa de converter rascunho de feedback em objetivo antes da publicação |
+| `409` | `FEEDBACK_DRAFT_CANNOT_GENERATE_PDI` | Tentativa de gerar PDI incluindo feedback em rascunho |
+| `409` | `FEEDBACK_REQUEST_ALREADY_FULFILLED` | Tentativa de recusar solicitação de feedback que já foi respondida |
 | `409` | `PDI_LOCKED_FOR_REVIEW` | Tentativa de editar objetivos, ações ou check-ins enquanto `status = 'submitted'` |
 | `409` | `REVIEW_LOCKED_FOR_CALIBRATION` | Tentativa de sobrescrever avaliação 9-Box já calibrada ou liberada via upsert direto |
 | `500` | `INTERNAL_SERVER_ERROR` | Erro inesperado (detalhes gravados em log JSON estruturado, sem vazar ao cliente) |
