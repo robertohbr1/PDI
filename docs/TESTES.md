@@ -1,6 +1,6 @@
 # Guia de Testes
 
-A suíte de testes usa **Vitest 3** configurado em `vitest.config.ts` (`environment: 'node'`, `include: ['tests/**/*.test.ts']`) e **Supertest 7** para chamadas HTTP sem precisar abrir porta TCP real.
+A suíte de testes usa **Vitest 3** configurado em `vitest.config.ts` (`environment: 'node'`, `include: ['tests/**/*.test.ts']`, `testTimeout: 60_000`, `maxWorkers: 2`) e **Supertest 7** para chamadas HTTP sem precisar abrir porta TCP real.
 
 ## Comandos
 
@@ -9,10 +9,14 @@ A suíte de testes usa **Vitest 3** configurado em `vitest.config.ts` (`environm
 npm test
 
 # Rodar apenas um arquivo específico
-npx vitest run tests/apiV2.test.ts
+npx vitest run tests/apiV7.test.ts
 
 # Rodar checagem de tipos (client/shared/tests + server)
 npm run typecheck
+
+# Rodar ESLint e verificar formatação Prettier
+npm run lint
+npm run format:check
 ```
 
 ## Suítes Existentes
@@ -26,19 +30,21 @@ npm run typecheck
 | `tests/v4Domain.test.ts` | Regras puras v4: delta longitudinal por ciclo, seleção de carry-over e alçada dupla/Kirkpatrick |
 | `tests/v5Domain.test.ts` | Regras puras v5: limite `maxMentees`, validade/expiração de certificações e parser CSV HRIS |
 | `tests/v6Domain.test.ts` | Regras puras v6: Feedback Coach anti-viés, ratio reconhecimento:construtivo e agrupamento Feedback → PDI |
+| `tests/v7Domain.test.ts` | Regras puras v7: validador SMART, tendência de pulso e nudges, diff de versões, matching 70%, mascaramento de PII e geração `.ics` |
 | `tests/api.test.ts` | Fluxo HTTP v1 ponta a ponta: healthcheck, CRUDs, validação de duplicidade/referência, 70-20-10, check-ins, dashboard e exportação CSV |
 | `tests/apiV2.test.ts` | Fluxo HTTP v2: workflow (envio, bloqueio 409, devolução, aprovação), catálogo/lacunas, 9-Box, sucessão, treinamentos/orçamento, upload/download de evidências, notificações/outbox, templates e relatório executivo |
 | `tests/apiV3.test.ts` | Fluxo HTTP v3: simulador de carreira + geração de PDI, comitê de calibração 9-Box, matriz de risco de retenção e cobertura de sucessão |
 | `tests/apiV4.test.ts` | Fluxo HTTP v4: evolução longitudinal 180°, feedback SBI + OKR, modalidades de plano, ciência/carry-over e alçada dupla/Kirkpatrick |
 | `tests/apiV5.test.ts` | Fluxo HTTP v5: capacidade e sessões de mentoria, compliance + alertas de expiração, importação CSV, atribuição em lote e trilha `global_audit_logs` |
 | `tests/apiV6.test.ts` | Fluxo HTTP v6: Pull Feedback 180°, rascunhos/publicação/ciência/resposta, geração completa de PDI 70-20-10, rastreabilidade bidirecional e analytics |
-| `tests/migration.test.ts` | Migrações SQLite incrementais (`v1 -> v2`, `v2 -> v3`, `v3 -> v4`, `v4 -> v5` e `v5 -> v6`): backup automático, preservação de registros e backfill |
+| `tests/apiV7.test.ts` | Fluxo HTTP v7: backlog → Wizard SMART → co-criação, versões/diff, pedido de revisão, pulso com alerta, diário/Brag Doc, 1:1 + `.ics`, marketplace 70%, kudos, IA com PII, LMS sync e analytics autoral |
+| `tests/migration.test.ts` | Migrações SQLite incrementais (`v1 -> v2`, `v2 -> v3`, `v3 -> v4`, `v4 -> v5`, `v5 -> v6` e `v6 -> v7`): backup automático, preservação de registros e backfill |
 
 ## Boas Práticas do Projeto
 
 1. **Isolamento total do banco real**: nunca leia ou altere `data/pdi.sqlite` nos testes. Use `openDatabase(':memory:')` + `initializeDatabase(db)` em memória ou diretórios temporários em `os.tmpdir()` (removidos em `afterEach`).
 2. **Isolamento de uploads**: quando testar upload ou exclusão de arquivos de evidência, crie `uploadsDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdi-uploads-'))` e passe para `createApp(db, { uploadsDir })`, limpando no `afterEach`.
-3. **Datas determinísticas**: passe explicitamente `referenceDate` (ex.: `'2026-12-05'`) para `seedIfEmpty`, `seedCatalogIfEmpty`, `runDeadlineSweep` e funções de `pdiMetrics.ts` para evitar falhas ligadas ao relógio do sistema.
+3. **Datas determinísticas**: passe explicitamente `referenceDate` (ex.: `'2026-12-08'`) para `seedIfEmpty`, `seedCatalogIfEmpty`, `seedV7IfEmpty`, `runDeadlineSweep` e funções de `pdiMetrics.ts` para evitar falhas ligadas ao relógio do sistema.
 4. **Asserções observáveis**: valide status HTTP, `body.error.code` e efeitos persistidos em consultas subsequentes, evitando acoplamento a detalhes internos de SQL.
 
 ---

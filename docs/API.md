@@ -44,7 +44,9 @@ Tratado centralmente por `src/server/middleware/errorHandler.ts`:
 | `400` | `JUSTIFICATION_REQUIRED` | Alteração de nota ou reabertura de calibração 9-Box sem justificativa mínima (5 caracteres) |
 | `400` | `NO_PENDING_ACTIONS_TO_CARRY_OVER` | Tentativa de executar carry-over em PDI sem ações pendentes |
 | `400` | `FEEDBACK_EMPLOYEE_MISMATCH` | Tentativa de gerar PDI agrupando feedback de outro colaborador |
-| `404` | `*_NOT_FOUND` | Recurso não encontrado (`EMPLOYEE_NOT_FOUND`, `CYCLE_NOT_FOUND`, `PDI_NOT_FOUND`, `OBJECTIVE_NOT_FOUND`, `ACTION_NOT_FOUND`, `CHECKIN_NOT_FOUND`, `TRACK_NOT_FOUND`, `POSITION_NOT_FOUND`, `COMPETENCY_NOT_FOUND`, `ASSESSMENT_TARGET_NOT_FOUND`, `REVIEW_NOT_FOUND`, `CANDIDATE_NOT_FOUND`, `RETENTION_RISK_NOT_FOUND`, `FEEDBACK_NOT_FOUND`, `FEEDBACK_REQUEST_NOT_FOUND`, `OKR_NOT_FOUND`, `TRAINING_NOT_FOUND`, `TRAINING_REQUEST_NOT_FOUND`, `TRAINING_EVALUATION_NOT_FOUND`, `MENTOR_NOT_FOUND`, `MENTORSHIP_REQUEST_NOT_FOUND`, `MENTORSHIP_SESSION_NOT_FOUND`, `COMPLIANCE_REQUIREMENT_NOT_FOUND`, `CERTIFICATION_NOT_FOUND`, `BUDGET_NOT_FOUND`, `EVIDENCE_NOT_FOUND`, `NOTIFICATION_NOT_FOUND`, `TEMPLATE_NOT_FOUND`) |
+| `400` | `AI_OPT_IN_REQUIRED` | Chamada ao assistente de IA sem consentimento explícito (`optIn: true`) |
+| `400` | `INVALID_PROVIDER` | Provedor de integração inválido em `/api/integrations/:provider` |
+| `404` | `*_NOT_FOUND` | Recurso não encontrado (`EMPLOYEE_NOT_FOUND`, `CYCLE_NOT_FOUND`, `PDI_NOT_FOUND`, `OBJECTIVE_NOT_FOUND`, `ACTION_NOT_FOUND`, `CHECKIN_NOT_FOUND`, `TRACK_NOT_FOUND`, `POSITION_NOT_FOUND`, `COMPETENCY_NOT_FOUND`, `ASSESSMENT_TARGET_NOT_FOUND`, `REVIEW_NOT_FOUND`, `CANDIDATE_NOT_FOUND`, `RETENTION_RISK_NOT_FOUND`, `FEEDBACK_NOT_FOUND`, `FEEDBACK_REQUEST_NOT_FOUND`, `OKR_NOT_FOUND`, `TRAINING_NOT_FOUND`, `TRAINING_REQUEST_NOT_FOUND`, `TRAINING_EVALUATION_NOT_FOUND`, `MENTOR_NOT_FOUND`, `MENTORSHIP_REQUEST_NOT_FOUND`, `MENTORSHIP_SESSION_NOT_FOUND`, `COMPLIANCE_REQUIREMENT_NOT_FOUND`, `CERTIFICATION_NOT_FOUND`, `BUDGET_NOT_FOUND`, `EVIDENCE_NOT_FOUND`, `NOTIFICATION_NOT_FOUND`, `TEMPLATE_NOT_FOUND`, `COMMENT_NOT_FOUND`, `VERSION_NOT_FOUND`, `SUPPORT_COMMITMENT_NOT_FOUND`, `CHANGE_REQUEST_NOT_FOUND`, `BACKLOG_ITEM_NOT_FOUND`, `REFLECTION_NOT_FOUND`, `ONE_ON_ONE_NOT_FOUND`, `AGENDA_ITEM_NOT_FOUND`, `OPPORTUNITY_NOT_FOUND`, `APPLICATION_NOT_FOUND`, `KUDOS_NOT_FOUND`) |
 | `409` | `DUPLICATE_EMAIL` | Tentativa de cadastrar/atualizar colaborador com e-mail já existente |
 | `409` | `DUPLICATE_RECORD` | Violação de restrição `UNIQUE` no SQLite |
 | `409` | `REFERENTIAL_CONFLICT` | Violação de `FOREIGN KEY` (ex.: excluir colaborador/ciclo com PDI vinculado) |
@@ -59,6 +61,8 @@ Tratado centralmente por `src/server/middleware/errorHandler.ts`:
 | `409` | `FEEDBACK_REQUEST_ALREADY_FULFILLED` | Tentativa de recusar solicitação de feedback que já foi respondida |
 | `409` | `PDI_LOCKED_FOR_REVIEW` | Tentativa de editar objetivos, ações ou check-ins enquanto `status = 'submitted'` |
 | `409` | `REVIEW_LOCKED_FOR_CALIBRATION` | Tentativa de sobrescrever avaliação 9-Box já calibrada ou liberada via upsert direto |
+| `409` | `CHANGE_REQUEST_ALREADY_DECIDED` | Tentativa de decidir pedido de revisão já aprovado ou recusado |
+| `409` | `OPPORTUNITY_CLOSED` | Tentativa de candidatura em oportunidade interna já encerrada |
 | `500` | `INTERNAL_SERVER_ERROR` | Erro inesperado (detalhes gravados em log JSON estruturado, sem vazar ao cliente) |
 
 ---
@@ -207,7 +211,7 @@ Todos recebem `workflowTransitionSchema` (`{ actorName, actorRole, comment? }`) 
 | Método e Rota | Query / Body | Retorno |
 | --- | --- | --- |
 | `GET /api/feedbacks/analytics` | Query: `cycleId`, `department` | `200` `FeedbackAnalytics` |
-| `GET /api/feedbacks` | Query: `employeeId`, `department`, `kind`, `framework`, `visibility`, `cycleId`, `viewerRole`, `pendingPdiOnly` | `200` `ContinuousFeedback[]` |
+| `GET /api/feedbacks` | Query: `employeeId`, `department`, `kind`, `framework`, `visibility`, `cycleId`, `viewerRole`, `pendingPdiOnly`, `authorName` | `200` `ContinuousFeedback[]` |
 | `POST /api/feedbacks` | `createContinuousFeedbackSchema` | `201` `ContinuousFeedback` |
 | `PUT /api/feedbacks/:id` | `updateContinuousFeedbackSchema` | `200` `ContinuousFeedback` / `404` |
 | `POST /api/feedbacks/:id/publish` | `publishFeedbackSchema` | `200` `ContinuousFeedback` |
@@ -294,3 +298,47 @@ Todos recebem `workflowTransitionSchema` (`{ actorName, actorRole, comment? }`) 
 | `POST /api/operations/employees/import-csv` | `importEmployeesCsvSchema` | `201` `CsvImportResult` |
 | `POST /api/operations/templates/:id/bulk-assign` | `bulkAssignTemplateSchema` | `201` `BulkAssignTemplateResult` |
 | `GET /api/audit-logs` | Query: `entityType`, `search`, `limit` | `200` `GlobalAuditLog[]` |
+
+---
+
+### Jornada Autoral, Wizard SMART e Co-criação (`v7` — `src/server/routes/pdiCollab.ts`, `src/server/routes/employeeJourney.ts`)
+
+| Método e Rota | Query / Body | Retorno |
+| --- | --- | --- |
+| `POST /api/pdis/wizard` | `pdiWizardCreateSchema` | `201 { pdi: PdiDetail, warnings: string[] }` |
+| `GET /api/pdis/:pdiId/comments` | — | `200 PdiComment[]` |
+| `POST /api/pdis/:pdiId/comments` | `createPdiCommentSchema` | `201 PdiComment` |
+| `POST /api/pdi-comments/:id/decide` | `decidePdiCommentSchema` | `200 PdiComment` |
+| `DELETE /api/pdi-comments/:id` | — | `204` |
+| `GET /api/pdis/:pdiId/versions` | — | `200 PdiVersion[]` |
+| `GET /api/pdis/:pdiId/versions/diff` | Query: `fromVersion`, `toVersion` | `200 PdiVersionDiffResult` |
+| `GET /api/pdis/:pdiId/support-commitments` | — | `200 PdiSupportCommitment[]` |
+| `POST /api/pdis/:pdiId/support-commitments` | `createSupportCommitmentSchema` | `201 PdiSupportCommitment` |
+| `PUT /api/support-commitments/:id` | `updateSupportCommitmentSchema` | `200 PdiSupportCommitment` |
+| `DELETE /api/support-commitments/:id` | — | `204` |
+| `GET /api/pdis/:pdiId/change-requests` | — | `200 PdiChangeRequest[]` |
+| `POST /api/pdis/:pdiId/change-requests` | `createChangeRequestSchema` | `201 PdiChangeRequest` |
+| `POST /api/change-requests/:id/decide` | `decideChangeRequestSchema` | `200 PdiChangeRequest` |
+| `GET /api/employees/:id/journey` | — | `200 EmployeeJourneyOverview` |
+| `GET/POST /api/backlog`, `PUT/DELETE /api/backlog/:id` | `createBacklogItemSchema` / `updateBacklogItemSchema` | `DevelopmentBacklogItem` |
+| `GET/POST /api/reflections`, `PUT/DELETE /api/reflections/:id` | `createReflectionEntrySchema` / `updateReflectionEntrySchema` | `ReflectionEntry` |
+| `GET/POST /api/pulses` | `createPulseCheckinSchema` | `201 { pulse, trendStatus, alertTriggered }` |
+| `GET/POST /api/one-on-ones`, `PUT/DELETE /api/one-on-ones/:id` | `createOneOnOneSchema` / `updateOneOnOneSchema` | `OneOnOneMeeting` |
+| `GET /api/one-on-ones/:id/ics` | — | `200 text/calendar` |
+| `POST /api/one-on-ones/:id/agenda-items`, `PUT/DELETE /api/one-on-ones/agenda-items/:id` | `createAgendaItemSchema` / `updateAgendaItemSchema` | `OneOnOneAgendaItem` |
+| `POST /api/one-on-ones/agenda-items/:id/convert-to-action` | `convertAgendaItemToActionSchema` | `201 { agendaItem, action }` |
+
+### Ecossistema: Marketplace 70%, Kudos, IA Governada, Integrações e Analytics Autoral (`v7` — `src/server/routes/ecosystem.ts`, `src/server/routes/reports.ts`)
+
+| Método e Rota | Query / Body | Retorno |
+| --- | --- | --- |
+| `GET/POST /api/opportunities`, `PUT/DELETE /api/opportunities/:id` | Query `employeeId` calcula `matchScore` | `InternalOpportunity` |
+| `POST /api/opportunities/:id/apply`, `GET /api/opportunity-applications` | `applyOpportunitySchema` | `OpportunityApplication` |
+| `POST /api/opportunity-applications/:id/decide`, `POST /api/opportunity-applications/:id/add-to-pdi` | `decideApplicationSchema` / `addApplicationToPdiSchema` | `OpportunityApplication` / `{ application, action }` |
+| `GET/POST /api/kudos`, `POST /api/kudos/:id/react`, `DELETE /api/kudos/:id` | `createKudosPostSchema` / `toggleKudosReactionSchema` | `KudosPost` |
+| `GET /api/ai/interactions` | Query: `limit` | `200 AiInteractionLog[]` |
+| `POST /api/ai/refine-smart`, `/summarize-feedbacks`, `/suggest-one-on-one-agenda`, `/rewrite-feedback` | `optIn: true` + dados (mascaramento PII automático) | Resultado IA + `piiRedactionsCount` |
+| `GET /api/integrations`, `PUT /api/integrations/:provider`, `POST /api/integrations/:provider/test`, `GET /api/integrations/events` | `updateIntegrationConfigSchema` / `testIntegrationSchema` | `IntegrationConfig` / `IntegrationEventLog` |
+| `POST /api/integrations/lms-sync` | `lmsSyncSchema` | `200 LmsSyncResult` |
+| `GET /api/mentorship/sessions/:id/ics` | — | `200 text/calendar` |
+| `GET /api/reports/employee-driven-analytics` | Query: `cycleId` | `200 EmployeeDrivenAnalytics` |

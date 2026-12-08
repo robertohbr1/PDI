@@ -47,6 +47,7 @@ export const feedbackClient = {
     cycleId?: number;
     viewerRole?: PersonaRole;
     pendingPdiOnly?: boolean;
+    authorName?: string;
   }): Promise<ContinuousFeedback[]> {
     return requestJson(
       `/api/feedbacks${toQueryString({
@@ -58,6 +59,7 @@ export const feedbackClient = {
         cycleId: filters?.cycleId,
         viewerRole: filters?.viewerRole,
         pendingPdiOnly: filters?.pendingPdiOnly ? 'true' : undefined,
+        authorName: filters?.authorName,
       })}`,
     );
   },

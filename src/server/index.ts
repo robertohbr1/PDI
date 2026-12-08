@@ -5,6 +5,7 @@ import { openDatabase, resolveDefaultDbPath } from './db/connection.js';
 import { initializeDatabase } from './db/schema.js';
 import { seedIfEmpty } from './db/seed.js';
 import { seedCatalogIfEmpty } from './db/seedCatalog.js';
+import { seedV7IfEmpty } from './db/seedV7.js';
 import { NotificationService } from './services/notificationService.js';
 
 const dbPath = resolveDefaultDbPath();
@@ -23,6 +24,7 @@ const db = openDatabase(dbPath);
 initializeDatabase(db);
 const seeded = seedIfEmpty(db);
 const catalogSeeded = seedCatalogIfEmpty(db);
+const v7Seeded = seedV7IfEmpty(db);
 
 const notificationService = new NotificationService(db);
 const initialSweep = notificationService.runDeadlineSweep();
@@ -54,6 +56,7 @@ const server = app.listen(port, () => {
       dbPath,
       seeded,
       catalogSeeded,
+      v7Seeded,
       initialNotificationsCreated: initialSweep.createdCount,
     }),
   );

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import {
   ArrowUpRight,
+  BookmarkPlus,
   Check,
   CheckCircle2,
   Eye,
@@ -12,6 +13,8 @@ import {
   Star,
   Wand2,
 } from 'lucide-react';
+import type { AiFeedbackSummaryResult } from '../../shared/ecosystemTypes.js';
+import { computeRecognitionRatio } from '../../shared/feedbackCoach.js';
 import {
   FEEDBACK_DIRECTION_LABELS,
   FEEDBACK_FRAMEWORK_FIELD_LABELS,
@@ -27,7 +30,9 @@ import {
 } from '../../shared/feedbackTypes.js';
 import type { Employee } from '../../shared/types.js';
 import { ApiError, formatDateBr } from '../api/client.js';
+import { ecosystemClient } from '../api/ecosystemClient.js';
 import { feedbackClient } from '../api/feedbackClient.js';
+import { journeyClient } from '../api/journeyClient.js';
 import { usePersona } from '../context/PersonaContext.js';
 
 interface FeedbackHubSectionProps {
@@ -82,6 +87,75 @@ export function FeedbackHubSection({
   const [responseText, setResponseText] = useState('');
   const [rating, setRating] = useState<number>(5);
   const [actionError, setActionError] = useState<string | null>(null);
+  const [showAuthoredByMe, setShowAuthoredByMe] = useState(false);
+  const [authoredList, setAuthoredList] = useState<ContinuousFeedback[]>([]);
+  const [aiSummary, setAiSummary] = useState<AiFeedbackSummaryResult | null>(null);
+  const [loadingAiSummary, setLoadingAiSummary] = useState(false);
+  const [backlogSavedIds, setBacklogSavedIds] = useState<number[]>([]);
+  const [backlogNotice, setBacklogNotice] = useState<string | null>(null);
+
+  async function toggleAuthoredView() {
+    if (showAuthoredByMe) {
+      setShowAuthoredByMe(false);
+      return;
+    }
+    const list = await feedbackClient.listFeedbacks({ authorName: persona.actorName });
+    setAuthoredList(list);
+    setShowAuthoredByMe(true);
+  }
+
+  async function handleAiSummarize() {
+    const targetEmpId =
+      (persona.role === 'employee' ? persona.employeeId : filterEmployeeId) ??
+      feedbacks[0]?.employeeId ??
+      employees[0]?.id;
+    if (!targetEmpId) return;
+    setLoadingAiSummary(true);
+    setActionError(null);
+    try {
+      const res = await ecosystemClient.summarizeFeedbacks({
+        actorName: persona.actorName,
+        actorRole: persona.role,
+        optIn: true,
+        employeeId: targetEmpId,
+      });
+      setAiSummary(res);
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : 'Erro ao sumarizar feedbacks.');
+    } finally {
+      setLoadingAiSummary(false);
+    }
+  }
+
+  async function handleSaveToBacklog(fb: ContinuousFeedback) {
+    setActionError(null);
+    try {
+      await journeyClient.createBacklogItem({
+        employeeId: fb.employeeId,
+        sourceType: 'feedback_180',
+        feedbackId: fb.id,
+        competencyId: fb.competencyId,
+        title: (fb.feedforward || fb.behavior).slice(0, 175),
+        notes: `Feedback 180° de ${fb.authorName}: ${fb.impact}`,
+        priority: fb.severity,
+      });
+      setBacklogSavedIds((prev) => [...prev, fb.id]);
+      setBacklogNotice('Feedback salvo no Backlog de Desenvolvimento para o próximo PDI!');
+    } catch (error) {
+      setActionError(error instanceof ApiError ? error.message : 'Erro ao salvar no backlog.');
+    }
+  }
+
+  const displayedFeedbacks = showAuthoredByMe ? authoredList : feedbacks;
+  const authoredRecCount = authoredList.filter((f) => f.kind === 'recognition').length;
+  const authoredConstCount = authoredList.filter((f) => f.kind !== 'recognition').length;
+  const authoredRatio = computeRecognitionRatio(authoredRecCount, authoredConstCount);
+  const authoredAvgQuality =
+    authoredList.length === 0
+      ? 0
+      : Math.round(
+          authoredList.reduce((acc, f) => acc + f.qualityScore, 0) / authoredList.length,
+        );
 
   const selectedFeedbacks = feedbacks.filter((f) => selectedIds.includes(f.id));
   const selectedEmployeeId = selectedFeedbacks[0]?.employeeId ?? null;
@@ -339,6 +413,28 @@ export function FeedbackHubSection({
             />
             <span>Pendentes de virar PDI</span>
           </label>
+
+          <button
+            type="button"
+            onClick={() => void toggleAuthoredView()}
+            className={`rounded-xl border px-3 py-1.5 text-xs font-semibold transition ${
+              showAuthoredByMe
+                ? 'border-indigo-600 bg-indigo-600 text-white'
+                : 'border-slate-200 bg-slate-50 text-slate-700 hover:bg-slate-100'
+            }`}
+          >
+            Feedbacks que eu dei
+          </button>
+
+          <button
+            type="button"
+            disabled={loadingAiSummary}
+            onClick={() => void handleAiSummarize()}
+            className="inline-flex items-center gap-1 rounded-xl border border-indigo-200 bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 disabled:opacity-60"
+          >
+            <Wand2 className="h-3.5 w-3.5" />
+            <span>{loadingAiSummary ? 'Resumindo...' : 'IA: Resumir 180°'}</span>
+          </button>
         </div>
 
         {selectedIds.length > 0 ? (
@@ -379,8 +475,43 @@ export function FeedbackHubSection({
         </div>
       ) : null}
 
+      {backlogNotice ? (
+        <div className="rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-2.5 text-xs font-medium text-emerald-800">
+          {backlogNotice}
+        </div>
+      ) : null}
+
+      {showAuthoredByMe ? (
+        <div className="rounded-2xl border border-indigo-100 bg-indigo-50/70 p-4 text-xs text-indigo-950">
+          <strong>Feedbacks 180° que eu dei ({authoredList.length}):</strong> Qualidade média{' '}
+          <strong>{authoredAvgQuality}/100</strong> · Reconhecimento vs. Construtivo:{' '}
+          <strong>{authoredRatio !== null ? `${authoredRatio}:1` : `${authoredRecCount}:${authoredConstCount}`}</strong>
+        </div>
+      ) : null}
+
+      {aiSummary ? (
+        <div className="rounded-2xl border border-violet-200 bg-violet-50/70 p-4 text-xs space-y-2">
+          <div className="flex items-center justify-between">
+            <span className="font-bold text-violet-950">{aiSummary.summary}</span>
+            <span className="text-[11px] text-violet-700">
+              {aiSummary.provider} ({aiSummary.piiRedactionsCount} PII mascarado)
+            </span>
+          </div>
+          {aiSummary.strengths.length > 0 ? (
+            <p className="text-emerald-800">
+              <strong>Pontos fortes:</strong> {aiSummary.strengths.join(' | ')}
+            </p>
+          ) : null}
+          {aiSummary.developmentThemes.length > 0 ? (
+            <p className="text-amber-900">
+              <strong>Temas para o Backlog/PDI:</strong> {aiSummary.developmentThemes.join(' | ')}
+            </p>
+          ) : null}
+        </div>
+      ) : null}
+
       {/* Lista de Cards */}
-      {feedbacks.length === 0 ? (
+      {displayedFeedbacks.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-300 bg-white p-10 text-center">
           <MessageSquareHeart className="mx-auto h-8 w-8 text-slate-400" />
           <p className="mt-2 text-sm text-slate-500">
@@ -389,7 +520,7 @@ export function FeedbackHubSection({
         </div>
       ) : (
         <div className="grid gap-4 md:grid-cols-2">
-          {feedbacks.map((fb) => {
+          {displayedFeedbacks.map((fb) => {
             const labels = FEEDBACK_FRAMEWORK_FIELD_LABELS[fb.framework];
             const canSelectForPdi =
               fb.visibility !== 'draft' && fb.kind !== 'recognition';
@@ -648,6 +779,21 @@ export function FeedbackHubSection({
                         <Sparkles className="h-3.5 w-3.5" />
                         <span>Adicionar a PDI Existente</span>
                       </button>
+                      {fb.visibility === 'shared' ? (
+                        <button
+                          type="button"
+                          disabled={backlogSavedIds.includes(fb.id)}
+                          onClick={() => void handleSaveToBacklog(fb)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-semibold text-emerald-700 hover:bg-emerald-100 disabled:opacity-60"
+                        >
+                          <BookmarkPlus className="h-3.5 w-3.5" />
+                          <span>
+                            {backlogSavedIds.includes(fb.id)
+                              ? 'Salvo no Backlog'
+                              : 'Salvar no Backlog'}
+                          </span>
+                        </button>
+                      ) : null}
                     </div>
                   )}
                 </div>

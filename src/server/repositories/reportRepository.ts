@@ -5,6 +5,7 @@ import type {
   ExecutiveReportData,
   TopSkillGapRow,
 } from '../../shared/engagementTypes.js';
+import type { EmployeeDrivenAnalytics } from '../../shared/journeyTypes.js';
 import { calculateModel702010Breakdown } from '../../shared/pdiMetrics.js';
 import type { DevelopmentModel, PdiStatus } from '../../shared/types.js';
 import { AssessmentRepository } from './assessmentRepository.js';
@@ -247,6 +248,114 @@ export class ReportRepository {
       cycleEvolution,
       topSkillGaps,
       budgetSummary,
+    };
+  }
+
+  getEmployeeDrivenAnalytics(cycleId?: number): EmployeeDrivenAnalytics {
+    const exec = this.getExecutiveReport(cycleId);
+    const resolvedCycleId = exec.cycleId;
+    const summaries = this.pdiRepo.listSummaries(
+      resolvedCycleId ? { cycleId: resolvedCycleId } : {},
+    );
+
+    const employeeCreatedPdis = summaries.filter((s) => s.createdByRole === 'employee').length;
+    const totalActions = summaries.reduce((acc, s) => acc + s.totalActions, 0);
+    const completedActions = summaries.reduce((acc, s) => acc + s.completedActions, 0);
+
+    const activeEmployees = this.db
+      .prepare('SELECT id, department FROM employees WHERE active = 1')
+      .all() as unknown as Array<{ id: number; department: string }>;
+
+    const pulseEmployees = this.db
+      .prepare('SELECT DISTINCT employee_id FROM pulse_checkins')
+      .all() as unknown as Array<{ employee_id: number }>;
+    const oneOnOneEmployees = this.db
+      .prepare('SELECT DISTINCT employee_id FROM one_on_one_meetings')
+      .all() as unknown as Array<{ employee_id: number }>;
+    const reflectionCountRow = this.db
+      .prepare('SELECT COUNT(*) AS count FROM reflection_entries')
+      .get() as { count: number };
+    const backlogRows = this.db
+      .prepare('SELECT status FROM development_backlog_items')
+      .all() as unknown as Array<{ status: string }>;
+    const convertedBacklog = backlogRows.filter((b) => b.status === 'converted_to_pdi').length;
+
+    const retentionHighRows = this.db
+      .prepare(`
+        SELECT e.department AS department, COUNT(*) AS count
+        FROM employee_retention_risks r
+        INNER JOIN employees e ON e.id = r.employee_id
+        WHERE (r.flight_risk = 'high' AND r.impact_of_loss IN ('high', 'medium'))
+           OR (r.flight_risk = 'medium' AND r.impact_of_loss = 'high')
+        GROUP BY e.department
+      `)
+      .all() as unknown as Array<{ department: string; count: number }>;
+    const retentionByDept = new Map(retentionHighRows.map((r) => [r.department, r.count]));
+
+    const highPerfRows = this.db
+      .prepare(`
+        SELECT e.department AS department, COUNT(*) AS count
+        FROM performance_reviews pr
+        INNER JOIN employees e ON e.id = pr.employee_id
+        WHERE pr.calibration_status = 'released'
+          AND pr.performance >= 2 AND pr.potential >= 2
+          ${resolvedCycleId ? 'AND pr.cycle_id = ?' : ''}
+        GROUP BY e.department
+      `)
+      .all(...(resolvedCycleId ? [resolvedCycleId] : [])) as unknown as Array<{
+      department: string;
+      count: number;
+    }>;
+    const highPerfByDept = new Map(highPerfRows.map((r) => [r.department, r.count]));
+
+    const deptNames = Array.from(
+      new Set([...activeEmployees.map((e) => e.department), ...summaries.map((s) => s.department)]),
+    ).sort();
+
+    const departmentCorrelation = deptNames.map((department) => {
+      const deptPdis = summaries.filter((s) => s.department === department);
+      const deptEmpCreated = deptPdis.filter((s) => s.createdByRole === 'employee').length;
+      return {
+        department,
+        totalPdis: deptPdis.length,
+        employeeCreatedPercent:
+          deptPdis.length === 0 ? 0 : Math.round((deptEmpCreated / deptPdis.length) * 100),
+        averageProgress:
+          deptPdis.length === 0
+            ? 0
+            : Math.round(deptPdis.reduce((acc, s) => acc + s.progress, 0) / deptPdis.length),
+        highRetentionRiskCount: retentionByDept.get(department) ?? 0,
+        releasedHighPerformersCount: highPerfByDept.get(department) ?? 0,
+      };
+    });
+
+    return {
+      cycleId: exec.cycleId,
+      cycleName: exec.cycleName,
+      totalPdis: summaries.length,
+      employeeCreatedPdis,
+      employeeCreatedPercent:
+        summaries.length === 0
+          ? 0
+          : Math.round((employeeCreatedPdis / summaries.length) * 100),
+      averageApprovalDays: exec.averageApprovalDays,
+      actionCompletionRatePercent:
+        totalActions === 0 ? 0 : Math.round((completedActions / totalActions) * 100),
+      activeEmployeesCount: activeEmployees.length,
+      pulseAdoptionPercent:
+        activeEmployees.length === 0
+          ? 0
+          : Math.round((pulseEmployees.length / activeEmployees.length) * 100),
+      oneOnOneAdoptionPercent:
+        activeEmployees.length === 0
+          ? 0
+          : Math.round((oneOnOneEmployees.length / activeEmployees.length) * 100),
+      reflectionCount: reflectionCountRow.count,
+      backlogConvertedPercent:
+        backlogRows.length === 0
+          ? 0
+          : Math.round((convertedBacklog / backlogRows.length) * 100),
+      departmentCorrelation,
     };
   }
 }

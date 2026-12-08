@@ -1,9 +1,12 @@
 import { useState, type ReactNode } from 'react';
 import { NavLink } from 'react-router-dom';
 import {
+  Activity,
   Award,
   BarChart3,
   BookOpen,
+  Briefcase,
+  Calendar,
   CalendarRange,
   ClipboardList,
   Compass,
@@ -17,9 +20,11 @@ import {
   Mail,
   Menu,
   MessageSquareHeart,
+  Plug,
   ShieldCheck,
   Sparkles,
   Users,
+  Wand2,
   X,
 } from 'lucide-react';
 import type { PersonaRole } from '../../shared/types.js';
@@ -44,7 +49,7 @@ const NAV_GROUPS: NavGroup[] = [
     items: [
       {
         to: '/',
-        label: 'Dashboard',
+        label: 'Início / Minha Jornada',
         icon: LayoutDashboard,
         roles: ['employee', 'manager', 'hr'],
       },
@@ -55,6 +60,24 @@ const NAV_GROUPS: NavGroup[] = [
         roles: ['employee', 'manager', 'hr'],
       },
       {
+        to: '/pdis/novo-wizard',
+        label: 'Criar meu PDI (Wizard)',
+        icon: Wand2,
+        roles: ['employee', 'manager', 'hr'],
+      },
+      {
+        to: '/1-on-1',
+        label: '1:1 Colaborativo',
+        icon: Calendar,
+        roles: ['employee', 'manager', 'hr'],
+      },
+      {
+        to: '/diario-pulso',
+        label: 'Diário & Pulso',
+        icon: Activity,
+        roles: ['employee', 'manager', 'hr'],
+      },
+      {
         to: '/mentoria',
         label: 'Mentoria (20%)',
         icon: Handshake,
@@ -62,7 +85,7 @@ const NAV_GROUPS: NavGroup[] = [
       },
       {
         to: '/estrategia-feedback',
-        label: 'Feedback & OKRs',
+        label: 'Feedback 180° & OKRs',
         icon: MessageSquareHeart,
         roles: ['employee', 'manager', 'hr'],
       },
@@ -71,6 +94,18 @@ const NAV_GROUPS: NavGroup[] = [
   {
     title: 'Talentos & Carreira',
     items: [
+      {
+        to: '/oportunidades',
+        label: 'Oportunidades 70%',
+        icon: Briefcase,
+        roles: ['employee', 'manager', 'hr'],
+      },
+      {
+        to: '/mural-reconhecimento',
+        label: 'Mural de Kudos',
+        icon: Award,
+        roles: ['employee', 'manager', 'hr'],
+      },
       {
         to: '/competencias',
         label: 'Competências & Carreira',
@@ -133,6 +168,12 @@ const NAV_GROUPS: NavGroup[] = [
         to: '/auditoria-operacoes',
         label: 'Operações em Lote & Auditoria',
         icon: History,
+        roles: ['hr', 'manager'],
+      },
+      {
+        to: '/integracoes',
+        label: 'Integrações & IA',
+        icon: Plug,
         roles: ['hr', 'manager'],
       },
       {
@@ -237,7 +278,13 @@ export function Layout({ children }: { children: ReactNode }) {
                     }
                   >
                     <Icon className="h-4 w-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate">
+                      {item.to === '/'
+                        ? persona.role === 'employee'
+                          ? 'Minha Jornada'
+                          : 'Dashboard'
+                        : item.label}
+                    </span>
                   </NavLink>
                 );
               })}

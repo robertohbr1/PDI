@@ -98,6 +98,7 @@ export function createFeedbacksRouter(db: DatabaseSync): Router {
     }
 
     const pendingPdiOnly = req.query.pendingPdiOnly === 'true';
+    const authorName = parseOptionalString(req.query.authorName);
 
     res.json(
       repo.listFeedbacks({
@@ -109,6 +110,7 @@ export function createFeedbacksRouter(db: DatabaseSync): Router {
         cycleId,
         viewerRole,
         pendingPdiOnly,
+        authorName,
       }),
     );
   });

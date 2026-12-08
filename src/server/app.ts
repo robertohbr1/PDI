@@ -3,10 +3,13 @@ import path from 'node:path';
 import express, { type Express } from 'express';
 import type { DatabaseSync } from 'node:sqlite';
 import { errorHandler } from './middleware/errorHandler.js';
+import { securityHeaders } from './middleware/securityHeaders.js';
 import { createCareerPathRouter } from './routes/careerPath.js';
 import { createCatalogRouter } from './routes/catalog.js';
 import { createCyclesRouter } from './routes/cycles.js';
 import { createDashboardRouter } from './routes/dashboard.js';
+import { createEcosystemRouter } from './routes/ecosystem.js';
+import { createEmployeeJourneyRouter } from './routes/employeeJourney.js';
 import { createEmployeesRouter } from './routes/employees.js';
 import { createEnterpriseOpsRouter } from './routes/enterpriseOps.js';
 import { createEvidencesRouter } from './routes/evidences.js';
@@ -14,6 +17,7 @@ import { createFeedbacksRouter } from './routes/feedbacks.js';
 import { createGrowthRouter } from './routes/growth.js';
 import { createLearningRouter } from './routes/learning.js';
 import { createNotificationsRouter } from './routes/notifications.js';
+import { createPdiCollabRouter } from './routes/pdiCollab.js';
 import { createPdisRouter } from './routes/pdis.js';
 import { createReportsRouter } from './routes/reports.js';
 import { createTalentRouter } from './routes/talent.js';
@@ -28,6 +32,7 @@ export interface CreateAppOptions {
 
 export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Express {
   const app = express();
+  app.use(securityHeaders);
   app.use('/api/actions/:actionId/evidences/file', express.json({ limit: '8mb' }));
   app.use(express.json({ limit: '1mb' }));
 
@@ -39,7 +44,10 @@ export function createApp(db: DatabaseSync, options: CreateAppOptions = {}): Exp
   app.use('/api/employees', createEmployeesRouter(db));
   app.use('/api/cycles', createCyclesRouter(db));
   app.use('/api', createWorkflowRouter(db));
+  app.use('/api', createPdiCollabRouter(db));
   app.use('/api', createPdisRouter(db));
+  app.use('/api', createEmployeeJourneyRouter(db));
+  app.use('/api', createEcosystemRouter(db));
   app.use('/api', createCatalogRouter(db));
   app.use('/api', createCareerPathRouter(db));
   app.use('/api', createTalentRouter(db));

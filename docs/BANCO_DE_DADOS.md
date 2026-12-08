@@ -7,7 +7,7 @@ O **PDI Hub** utiliza **SQLite** embarcado através do módulo nativo **`node:sq
 - **Caminho padrão**: `data/pdi.sqlite` (configurável por `PDI_DB_PATH`). Em testes, utiliza-se `:memory:`.
 - **Integridade referencial**: `PRAGMA foreign_keys = ON` é ativado em toda conexão aberta por `openDatabase()` (`src/server/db/connection.ts`).
 - **Concorrência local**: `PRAGMA journal_mode = WAL` é ativado para bancos em arquivo (desativado em `:memory:`).
-- **Versionamento**: controlado por `PRAGMA user_version`, comparado com `CURRENT_SCHEMA_VERSION = 6` em `src/server/db/migrations.ts`. Bancos legados sem `user_version` possuem `0` e são tratados como **v1**.
+- **Versionamento**: controlado por `PRAGMA user_version`, comparado com `CURRENT_SCHEMA_VERSION = 7` em `src/server/db/migrations.ts`. Bancos legados sem `user_version` possuem `0` e são tratados como **v1**.
 - **Backup pré-migração**: `backupBeforeMigration(dbPath)` (`src/server/db/backup.ts`) verifica em modo somente leitura se a tabela `pdis` já existe e se `user_version < CURRENT_SCHEMA_VERSION`. Quando há migração pendente, copia `pdi.sqlite` (e arquivos `-wal` e `-shm`, se existirem) para `pdi.backup-v<versao>-<timestamp>.sqlite` na mesma pasta antes de abrir para escrita.
 
 ## Relacionamento entre Entidades
@@ -57,9 +57,24 @@ erDiagram
   mentorship_requests ||--o{ mentorship_sessions : "registra"
   compliance_requirements ||--o{ employee_certifications : "exige"
   employees ||--o{ employee_certifications : "certifica"
+
+  employees ||--o{ development_backlog_items : "prioriza"
+  continuous_feedbacks ||--o{ development_backlog_items : "alimenta"
+  pdis ||--o{ pdi_comments : "discute"
+  pdis ||--o{ pdi_versions : "versiona"
+  pdis ||--o{ pdi_support_commitments : "acorda_apoio"
+  pdis ||--o{ pdi_change_requests : "solicita_revisao"
+  employees ||--o{ reflection_entries : "registra_diario"
+  employees ||--o{ pulse_checkins : "envia_pulso"
+  employees ||--o{ one_on_one_meetings : "conduz_1on1"
+  one_on_one_meetings ||--o{ one_on_one_agenda_items : "pauta"
+  internal_opportunities ||--o{ opportunity_applications : "recebe"
+  employees ||--o{ opportunity_applications : "candidata"
+  employees ||--o{ kudos_posts : "recebe_kudos"
+  kudos_posts ||--o{ kudos_reactions : "reage"
 ```
 
-## Catálogo de Tabelas (Schema v6 — 34 tabelas)
+## Catálogo de Tabelas (Schema v7 — 50 tabelas)
 
 ### Núcleo v1 (`src/server/db/schema.ts` + extensões v2)
 
@@ -67,7 +82,7 @@ erDiagram
 | --- | --- | --- |
 | `employees` | Colaboradores (`name`, `email` único, `role`, `department`, `manager_name`, `hire_date`, `active`) | `+ position_id`, `+ is_mentor`, `+ mentor_expertise` (v2); `+ max_mentees` (v5) |
 | `cycles` | Ciclos de desenvolvimento (`planned`, `active`, `closed`) | Sem alteração estrutural |
-| `pdis` | Planos individuais (`employee_id`, `cycle_id`, `title`, `career_goal`, `strengths`, `improvement_areas`, `status`) | Tabela reconstruída na v2; v4 adiciona `plan_type`, `carried_from_pdi_id`, `employee_acknowledged_at/by`, `manager_acknowledged_at/by` |
+| `pdis` | Planos individuais (`employee_id`, `cycle_id`, `title`, `career_goal`, `strengths`, `improvement_areas`, `status`) | Tabela reconstruída na v2; v4 adiciona `plan_type`, `carried_from_pdi_id`, `employee_acknowledged_at/by`, `manager_acknowledged_at/by`; v7 adiciona `created_by_role`, `career_aspirations`, `motivators`, `energy_drainers` |
 | `pdi_objectives` | Objetivos do PDI (`pdi_id`, `title`, `competency`, `category`, `success_indicator`, `priority`) | `+ competency_id` (v2), `+ okr_id` (v4) |
 | `pdi_actions` | Ações 70-20-10 (`objective_id`, `model_70_20_10`, `due_date`, `status`, `progress` 0..100, `evidence_notes`, `completed_at`) | `+ training_id` (FK `trainings`), `+ mentor_employee_id` (FK `employees`), `+ estimated_cost` |
 | `pdi_checkins` | Registros 1:1 (`pdi_id`, `checkin_date`, `author_name`, `author_role`, `summary`, `achievements`, `blockers`, `next_steps`, `sentiment`) | Sem alteração estrutural |
@@ -136,17 +151,37 @@ erDiagram
 | `feedback_requests` | `requester_employee_id -> employees` (`CASCADE`), `status` (`pending`, `fulfilled`, `declined`) | Solicitações sob demanda (Pull Feedback 180°) com prazo e vínculo ao feedback respondido |
 | `feedback_pdi_links` | `feedback_id -> continuous_feedbacks` (`CASCADE`), `pdi_id -> pdis` (`CASCADE`), `link_type` (`origin_pdi`, `objective`) | Rastreabilidade N:N entre feedbacks e PDIs/objetivos originados |
 
+### Jornada Autoral, Co-criação e Ecossistema (`v7`)
+
+Além de 4 novas colunas em `pdis` (`created_by_role`, `career_aspirations`, `motivators`, `energy_drainers`), a migração v7 cria 16 tabelas:
+
+| Tabela | Descrição |
+| --- | --- |
+| `development_backlog_items` | Temas salvos de feedbacks 180°, lacunas ou autorreflexão que alimentam o Wizard do PDI |
+| `pdi_comments` | Comentários e sugestões em thread (com aceite/recusa do avaliado) |
+| `pdi_versions` | Snapshots JSON por versão do PDI para comparação (`diff`) |
+| `pdi_support_commitments` | Acordos de apoio do avaliador (tempo, verba, exposição, mentoria) |
+| `pdi_change_requests` | Pedidos de revisão de PDI ativo iniciados pelo avaliado |
+| `reflection_entries` | Diário de Aprendizagem e Brag Document |
+| `pulse_checkins` | Check-ins semanais assíncronos (energia, confiança e bloqueios) |
+| `one_on_one_meetings`, `one_on_one_agenda_items` | Reuniões 1:1 com pauta proposta pelo avaliado, recorrência e conversão em ação |
+| `internal_opportunities`, `opportunity_applications` | Marketplace interno 70% e candidaturas |
+| `kudos_posts`, `kudos_reactions` | Mural de reconhecimento por valores culturais e reações |
+| `ai_interactions` | Auditoria de interações com IA e contagem de PII mascarada |
+| `integration_configs`, `integration_events` | Configuração e log de Slack/Teams, LMS Sync e SMTP |
+
 ## Seeds Idempotentes
 
 - **`seedIfEmpty(db, referenceDate)` (`src/server/db/seed.ts`)**: popula dados iniciais de v1 (colaboradores, ciclos, PDIs, objetivos, ações e check-ins) apenas se `employees` estiver vazia.
 - **`seedCatalogIfEmpty(db, referenceDate)` (`src/server/db/seedCatalog.ts`)**: popula trilhas, cargos, competências, vínculos de cargo, avaliações 180°, 9-Box, calibração, sucessão, risco de retenção, treinamentos, alçadas, avaliações Kirkpatrick, orçamentos, templates, OKRs, feedbacks 180°, solicitações *Pull Feedback*, mentoria, compliance, eventos de workflow/auditoria e notificações apenas se `competencies` estiver vazia.
-- Ambos aceitam `referenceDate` (padrão data atual) para manter testes determinísticos e podem ser disparados via `npm run seed` (`src/server/db/runSeed.ts`).
+- **`seedV7IfEmpty(db, referenceDate)` (`src/server/db/seedV7.ts`)**: popula backlog, co-criação, acordos de apoio, versão v1, reflexões/brag doc, pulsos, reuniões 1:1, oportunidades 70%, kudos e integrações quando `development_backlog_items` e `integration_configs` estiverem vazias.
+- Todos aceitam `referenceDate` (padrão data atual) para manter testes determinísticos e podem ser disparados via `npm run seed` (`src/server/db/runSeed.ts`).
 
-## Como Criar uma Nova Migração (v7+)
+## Como Criar uma Nova Migração (v8+)
 
-1. Em `src/server/db/migrations.ts`, atualize `CURRENT_SCHEMA_VERSION` (ex.: `export const CURRENT_SCHEMA_VERSION = 7;`).
-2. Implemente a função `migrateToV7(db: DatabaseSync)` com instruções idempotentes (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `addColumnIfMissing`).
-3. Em `runMigrations(db)`, adicione o bloco `if (version < 7)` chamando `migrateToV7(db)` e `setSchemaVersion(db, 7)`.
+1. Em `src/server/db/migrations.ts`, atualize `CURRENT_SCHEMA_VERSION` (ex.: `export const CURRENT_SCHEMA_VERSION = 8;`).
+2. Implemente a função `migrateToV8(db: DatabaseSync)` com instruções idempotentes (`CREATE TABLE IF NOT EXISTS`, `CREATE INDEX IF NOT EXISTS`, `addColumnIfMissing`).
+3. Em `runMigrations(db)`, adicione o bloco `if (version < 8)` chamando `migrateToV8(db)` e `setSchemaVersion(db, 8)`.
 4. **Se precisar alterar `CHECK`, `NOT NULL`, tipo ou FK de uma tabela existente**:
    - SQLite exige recriar a tabela.
    - Desative `PRAGMA foreign_keys = OFF` **fora** da transação (`BEGIN ... COMMIT`).

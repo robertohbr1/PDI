@@ -498,6 +498,15 @@ export function MentorshipWorkflowSection({
                       Combinados: {s.actionItems}
                     </p>
                   ) : null}
+                  <div className="mt-2">
+                    <a
+                      href={`/api/mentorship/sessions/${s.id}/ics`}
+                      className="inline-flex items-center gap-1 rounded-lg border border-slate-200 px-2.5 py-1 text-[11px] font-medium text-slate-700 hover:bg-slate-50"
+                    >
+                      <Calendar className="h-3 w-3" />
+                      <span>Baixar convite (.ics)</span>
+                    </a>
+                  </div>
                 </div>
               ))
             )}

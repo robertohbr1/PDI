@@ -677,4 +677,158 @@ describe('Migração SQLite v1 -> v2', () => {
       db.close();
     }
   });
+
+  it('migra banco v6 preservando PDIs e criando estruturas da versão v7', () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'pdi-migration-v6-'));
+    tempDirs.push(tmpDir);
+    const dbPath = path.join(tmpDir, 'pdi.sqlite');
+
+    const v6Db = new DatabaseSync(dbPath);
+    v6Db.exec(`
+      PRAGMA foreign_keys = ON;
+      CREATE TABLE employees (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL UNIQUE,
+        role TEXT NOT NULL,
+        department TEXT NOT NULL,
+        manager_name TEXT NOT NULL,
+        hire_date TEXT NOT NULL,
+        active INTEGER NOT NULL DEFAULT 1,
+        position_id INTEGER,
+        is_mentor INTEGER NOT NULL DEFAULT 0,
+        mentor_expertise TEXT NOT NULL DEFAULT '',
+        max_mentees INTEGER NOT NULL DEFAULT 3,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE cycles (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        start_date TEXT NOT NULL,
+        end_date TEXT NOT NULL,
+        status TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE competencies (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL UNIQUE,
+        category TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE pdis (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE RESTRICT,
+        cycle_id INTEGER NOT NULL REFERENCES cycles(id) ON DELETE RESTRICT,
+        title TEXT NOT NULL,
+        career_goal TEXT NOT NULL,
+        strengths TEXT NOT NULL DEFAULT '',
+        improvement_areas TEXT NOT NULL DEFAULT '',
+        plan_type TEXT NOT NULL DEFAULT 'career_pdi',
+        carried_from_pdi_id INTEGER,
+        employee_acknowledged_at TEXT,
+        employee_acknowledged_by TEXT NOT NULL DEFAULT '',
+        manager_acknowledged_at TEXT,
+        manager_acknowledged_by TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE pdi_objectives (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        pdi_id INTEGER NOT NULL REFERENCES pdis(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        competency TEXT NOT NULL,
+        competency_id INTEGER,
+        okr_id INTEGER,
+        category TEXT NOT NULL,
+        success_indicator TEXT NOT NULL,
+        priority TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE pdi_actions (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        objective_id INTEGER NOT NULL REFERENCES pdi_objectives(id) ON DELETE CASCADE,
+        title TEXT NOT NULL,
+        description TEXT NOT NULL DEFAULT '',
+        model_70_20_10 TEXT NOT NULL,
+        due_date TEXT NOT NULL,
+        status TEXT NOT NULL,
+        progress INTEGER NOT NULL DEFAULT 0,
+        evidence_notes TEXT NOT NULL DEFAULT '',
+        training_id INTEGER,
+        mentor_employee_id INTEGER,
+        estimated_cost REAL NOT NULL DEFAULT 0,
+        completed_at TEXT,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      CREATE TABLE continuous_feedbacks (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+        author_name TEXT NOT NULL,
+        author_role TEXT NOT NULL,
+        kind TEXT NOT NULL,
+        framework TEXT NOT NULL DEFAULT 'sbi',
+        visibility TEXT NOT NULL DEFAULT 'shared',
+        direction TEXT NOT NULL DEFAULT 'manager_to_employee',
+        severity TEXT NOT NULL DEFAULT 'medium',
+        competency_id INTEGER,
+        cycle_id INTEGER,
+        request_id INTEGER,
+        situation TEXT NOT NULL,
+        behavior TEXT NOT NULL,
+        impact TEXT NOT NULL,
+        feedforward TEXT NOT NULL DEFAULT '',
+        values_tags TEXT NOT NULL DEFAULT '[]',
+        acknowledged_at TEXT,
+        acknowledged_by TEXT NOT NULL DEFAULT '',
+        employee_response TEXT NOT NULL DEFAULT '',
+        employee_responded_at TEXT,
+        helpful_rating INTEGER,
+        converted_objective_id INTEGER,
+        converted_pdi_id INTEGER,
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+      PRAGMA user_version = 6;
+      INSERT INTO employees (name, email, role, department, manager_name, hire_date, active, created_at, updated_at)
+        VALUES ('Mariana Costa', 'mariana@empresa.com.br', 'Dev', 'Engenharia', 'Rafael', '2024-01-01', 1, '2026-01-01', '2026-01-01');
+      INSERT INTO cycles (name, start_date, end_date, status, description, created_at, updated_at)
+        VALUES ('Ciclo 2026', '2026-01-01', '2026-12-31', 'active', '', '2026-01-01', '2026-01-01');
+      INSERT INTO pdis (employee_id, cycle_id, title, career_goal, status, created_at, updated_at)
+        VALUES (1, 1, 'PDI v6 Existente', 'Liderança técnica', 'active', '2026-01-01', '2026-01-01');
+    `);
+    v6Db.close();
+
+    const db = new DatabaseSync(dbPath);
+    try {
+      db.exec('PRAGMA foreign_keys = ON;');
+      initializeDatabase(db);
+      expect(getSchemaVersion(db)).toBe(CURRENT_SCHEMA_VERSION);
+
+      const migratedPdi = db
+        .prepare('SELECT title, created_by_role, career_aspirations FROM pdis WHERE id = 1')
+        .get() as { title: string; created_by_role: string; career_aspirations: string };
+      expect(migratedPdi).toEqual({
+        title: 'PDI v6 Existente',
+        created_by_role: 'employee',
+        career_aspirations: '',
+      });
+
+      const v7Tables = db
+        .prepare(
+          "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('development_backlog_items', 'pdi_comments', 'pdi_versions', 'pdi_support_commitments', 'pdi_change_requests', 'reflection_entries', 'pulse_checkins', 'one_on_one_meetings', 'internal_opportunities', 'kudos_posts', 'ai_interactions', 'integration_configs')",
+        )
+        .all() as unknown as Array<{ name: string }>;
+      expect(v7Tables).toHaveLength(12);
+    } finally {
+      db.close();
+    }
+  });
 });

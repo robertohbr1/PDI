@@ -13,6 +13,11 @@ export function createReportsRouter(db: DatabaseSync): Router {
     res.json(repo.getExecutiveReport(cycleId));
   });
 
+  router.get('/reports/employee-driven-analytics', (req, res) => {
+    const cycleId = parseOptionalPositiveInt(req.query.cycleId);
+    res.json(repo.getEmployeeDrivenAnalytics(cycleId));
+  });
+
   router.get('/reports/executive.csv', (req, res) => {
     const cycleId = parseOptionalPositiveInt(req.query.cycleId);
     const report = repo.getExecutiveReport(cycleId);

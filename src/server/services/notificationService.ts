@@ -79,6 +79,19 @@ export class NotificationService {
     });
   }
 
+  notifyGeneric(params: {
+    recipientRole: PersonaRole;
+    recipientName: string;
+    recipientEmployeeId?: number | null;
+    kind: string;
+    title: string;
+    message: string;
+    link: string;
+    dedupeKey: string;
+  }): void {
+    this.repo.createWithOutbox(params);
+  }
+
   notifyCalibrationReleased(params: {
     reviewId: number;
     employeeId: number;

@@ -42,6 +42,7 @@ import { Model702010Chart } from '../components/Charts.js';
 import { CheckinFormModal } from '../components/CheckinFormModal.js';
 import { Modal } from '../components/Modal.js';
 import { ObjectiveFormModal } from '../components/ObjectiveFormModal.js';
+import { PdiCoCreationSection } from '../components/PdiCoCreationSection.js';
 import { PdiFormModal } from '../components/PdiFormModal.js';
 import { PdiGovernanceBar } from '../components/PdiGovernanceBar.js';
 import { PdiOriginFeedbacksSection } from '../components/PdiOriginFeedbacksSection.js';
@@ -361,6 +362,11 @@ export function PdiDetailPage() {
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
                 <PdiStatusBadge status={pdi.status} />
+                {pdi.createdByRole === 'employee' ? (
+                  <span className="rounded-full bg-indigo-50 px-2.5 py-0.5 text-xs font-semibold text-indigo-700">
+                    Criado pelo Avaliado
+                  </span>
+                ) : null}
                 <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-xs font-medium text-slate-700">
                   <Calendar className="h-3.5 w-3.5" />
                   {pdi.cycle.name} ({formatDateBr(pdi.cycle.startDate)} –{' '}
@@ -428,6 +434,29 @@ export function PdiDetailPage() {
               </p>
             </div>
           </div>
+
+          {pdi.careerAspirations || pdi.motivators || pdi.energyDrainers ? (
+            <div className="mt-4 grid gap-3 border-t border-slate-100 pt-4 sm:grid-cols-3 text-xs">
+              {pdi.careerAspirations ? (
+                <div className="rounded-xl bg-indigo-50/50 p-3">
+                  <p className="font-semibold uppercase text-indigo-700">Aspirações</p>
+                  <p className="mt-1 text-slate-700">{pdi.careerAspirations}</p>
+                </div>
+              ) : null}
+              {pdi.motivators ? (
+                <div className="rounded-xl bg-emerald-50/50 p-3">
+                  <p className="font-semibold uppercase text-emerald-700">Motivadores</p>
+                  <p className="mt-1 text-slate-700">{pdi.motivators}</p>
+                </div>
+              ) : null}
+              {pdi.energyDrainers ? (
+                <div className="rounded-xl bg-rose-50/50 p-3">
+                  <p className="font-semibold uppercase text-rose-700">Drenadores de Energia</p>
+                  <p className="mt-1 text-slate-700">{pdi.energyDrainers}</p>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
 
           <div className="mt-5 border-t border-slate-100 pt-5">
             <h2 className="mb-3 text-sm font-semibold text-slate-800">
@@ -840,6 +869,8 @@ export function PdiDetailPage() {
             )}
           </div>
         )}
+
+        <PdiCoCreationSection pdi={pdi} onPdiReloaded={loadDetail} />
       </div>
 
       {/* Modal Salvar como Template */}

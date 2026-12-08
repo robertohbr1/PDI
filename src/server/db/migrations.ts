@@ -1,6 +1,6 @@
 import type { DatabaseSync } from 'node:sqlite';
 
-export const CURRENT_SCHEMA_VERSION = 6;
+export const CURRENT_SCHEMA_VERSION = 7;
 
 export function getSchemaVersion(db: DatabaseSync): number {
   const row = db.prepare('PRAGMA user_version').get() as { user_version: number };
@@ -682,6 +682,243 @@ function migrateToV6(db: DatabaseSync): void {
   }
 }
 
+function migrateToV7(db: DatabaseSync): void {
+  if (tableExists(db, 'pdis')) {
+    addColumnIfMissing(
+      db,
+      'pdis',
+      'created_by_role',
+      "TEXT NOT NULL DEFAULT 'employee'",
+    );
+    addColumnIfMissing(db, 'pdis', 'career_aspirations', "TEXT NOT NULL DEFAULT ''");
+    addColumnIfMissing(db, 'pdis', 'motivators', "TEXT NOT NULL DEFAULT ''");
+    addColumnIfMissing(db, 'pdis', 'energy_drainers', "TEXT NOT NULL DEFAULT ''");
+  }
+
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS development_backlog_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+      source_type TEXT NOT NULL CHECK (source_type IN ('feedback_180', 'competency_gap', 'self_reflection')),
+      feedback_id INTEGER REFERENCES continuous_feedbacks(id) ON DELETE SET NULL,
+      competency_id INTEGER REFERENCES competencies(id) ON DELETE SET NULL,
+      title TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      priority TEXT NOT NULL DEFAULT 'medium' CHECK (priority IN ('low', 'medium', 'high')),
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'converted_to_pdi', 'archived')),
+      converted_pdi_id INTEGER REFERENCES pdis(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS pdi_comments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pdi_id INTEGER NOT NULL REFERENCES pdis(id) ON DELETE CASCADE,
+      objective_id INTEGER REFERENCES pdi_objectives(id) ON DELETE CASCADE,
+      action_id INTEGER REFERENCES pdi_actions(id) ON DELETE CASCADE,
+      parent_comment_id INTEGER REFERENCES pdi_comments(id) ON DELETE CASCADE,
+      author_name TEXT NOT NULL,
+      author_role TEXT NOT NULL CHECK (author_role IN ('employee', 'manager', 'hr')),
+      comment_type TEXT NOT NULL DEFAULT 'comment' CHECK (comment_type IN ('comment', 'suggestion')),
+      content TEXT NOT NULL,
+      suggested_text TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'accepted', 'declined', 'resolved')),
+      decided_by TEXT NOT NULL DEFAULT '',
+      decided_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS pdi_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pdi_id INTEGER NOT NULL REFERENCES pdis(id) ON DELETE CASCADE,
+      version_number INTEGER NOT NULL,
+      trigger_event TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      actor_role TEXT NOT NULL CHECK (actor_role IN ('employee', 'manager', 'hr')),
+      snapshot_json TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE (pdi_id, version_number)
+    );
+
+    CREATE TABLE IF NOT EXISTS pdi_support_commitments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pdi_id INTEGER NOT NULL REFERENCES pdis(id) ON DELETE CASCADE,
+      category TEXT NOT NULL CHECK (category IN ('time', 'budget', 'exposure', 'mentoring', 'tools', 'other')),
+      description TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested', 'agreed', 'in_progress', 'fulfilled', 'declined')),
+      owner_name TEXT NOT NULL DEFAULT '',
+      manager_notes TEXT NOT NULL DEFAULT '',
+      due_date TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS pdi_change_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pdi_id INTEGER NOT NULL REFERENCES pdis(id) ON DELETE CASCADE,
+      requested_by_employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+      requested_by_name TEXT NOT NULL,
+      reason TEXT NOT NULL,
+      proposed_changes TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'approved', 'declined')),
+      decision_by_name TEXT NOT NULL DEFAULT '',
+      decision_notes TEXT NOT NULL DEFAULT '',
+      decided_at TEXT,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS reflection_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+      cycle_id INTEGER REFERENCES cycles(id) ON DELETE SET NULL,
+      pdi_action_id INTEGER REFERENCES pdi_actions(id) ON DELETE SET NULL,
+      entry_type TEXT NOT NULL DEFAULT 'learning_reflection' CHECK (entry_type IN ('learning_reflection', 'brag_achievement')),
+      title TEXT NOT NULL,
+      what_learned TEXT NOT NULL,
+      how_applied TEXT NOT NULL DEFAULT '',
+      impact_summary TEXT NOT NULL DEFAULT '',
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      entry_date TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS pulse_checkins (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+      pdi_id INTEGER REFERENCES pdis(id) ON DELETE SET NULL,
+      week_start TEXT NOT NULL,
+      mood_score INTEGER NOT NULL CHECK (mood_score BETWEEN 1 AND 5),
+      confidence_score INTEGER NOT NULL CHECK (confidence_score BETWEEN 1 AND 5),
+      progress_note TEXT NOT NULL,
+      blockers TEXT NOT NULL DEFAULT '',
+      help_needed TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS one_on_one_meetings (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+      manager_name TEXT NOT NULL,
+      pdi_id INTEGER REFERENCES pdis(id) ON DELETE SET NULL,
+      scheduled_at TEXT NOT NULL,
+      duration_minutes INTEGER NOT NULL DEFAULT 45,
+      status TEXT NOT NULL DEFAULT 'scheduled' CHECK (status IN ('scheduled', 'completed', 'cancelled')),
+      summary_notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS one_on_one_agenda_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      meeting_id INTEGER NOT NULL REFERENCES one_on_one_meetings(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      proposed_by_role TEXT NOT NULL DEFAULT 'employee' CHECK (proposed_by_role IN ('employee', 'manager', 'hr')),
+      proposed_by_name TEXT NOT NULL,
+      recurring INTEGER NOT NULL DEFAULT 0,
+      completed INTEGER NOT NULL DEFAULT 0,
+      converted_action_id INTEGER REFERENCES pdi_actions(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS internal_opportunities (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      kind TEXT NOT NULL CHECK (kind IN ('project', 'shadowing', 'job_rotation', 'gig', 'task_force')),
+      department TEXT NOT NULL,
+      owner_name TEXT NOT NULL,
+      competency_ids_json TEXT NOT NULL DEFAULT '[]',
+      hours_per_week INTEGER NOT NULL DEFAULT 4,
+      duration_weeks INTEGER NOT NULL DEFAULT 8,
+      max_participants INTEGER NOT NULL DEFAULT 2,
+      status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'in_progress', 'closed')),
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS opportunity_applications (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      opportunity_id INTEGER NOT NULL REFERENCES internal_opportunities(id) ON DELETE CASCADE,
+      employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+      motivation TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'applied' CHECK (status IN ('applied', 'accepted', 'declined', 'completed')),
+      decision_notes TEXT NOT NULL DEFAULT '',
+      added_action_id INTEGER REFERENCES pdi_actions(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE (opportunity_id, employee_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS kudos_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      from_name TEXT NOT NULL,
+      from_role TEXT NOT NULL CHECK (from_role IN ('employee', 'manager', 'hr')),
+      to_employee_id INTEGER NOT NULL REFERENCES employees(id) ON DELETE CASCADE,
+      cultural_value TEXT NOT NULL,
+      message TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS kudos_reactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      post_id INTEGER NOT NULL REFERENCES kudos_posts(id) ON DELETE CASCADE,
+      reaction TEXT NOT NULL CHECK (reaction IN ('applause', 'star', 'heart', 'rocket')),
+      actor_name TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      UNIQUE (post_id, reaction, actor_name)
+    );
+
+    CREATE TABLE IF NOT EXISTS ai_interactions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      feature TEXT NOT NULL,
+      actor_name TEXT NOT NULL,
+      actor_role TEXT NOT NULL CHECK (actor_role IN ('employee', 'manager', 'hr')),
+      provider TEXT NOT NULL,
+      pii_redactions_count INTEGER NOT NULL DEFAULT 0,
+      prompt_preview TEXT NOT NULL,
+      response_preview TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS integration_configs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      provider TEXT NOT NULL UNIQUE CHECK (provider IN ('slack', 'teams', 'lms_sync', 'smtp_email')),
+      enabled INTEGER NOT NULL DEFAULT 0,
+      mode TEXT NOT NULL DEFAULT 'simulated' CHECK (mode IN ('simulated', 'live')),
+      webhook_url TEXT NOT NULL DEFAULT '',
+      config_json TEXT NOT NULL DEFAULT '{}',
+      last_tested_at TEXT,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS integration_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      provider TEXT NOT NULL CHECK (provider IN ('slack', 'teams', 'lms_sync', 'smtp_email')),
+      event_type TEXT NOT NULL,
+      status TEXT NOT NULL CHECK (status IN ('delivered', 'simulated', 'failed')),
+      payload_preview TEXT NOT NULL,
+      response_summary TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_backlog_employee ON development_backlog_items(employee_id, status);
+    CREATE INDEX IF NOT EXISTS idx_pdi_comments_pdi ON pdi_comments(pdi_id);
+    CREATE INDEX IF NOT EXISTS idx_pdi_versions_pdi ON pdi_versions(pdi_id, version_number);
+    CREATE INDEX IF NOT EXISTS idx_support_commitments_pdi ON pdi_support_commitments(pdi_id);
+    CREATE INDEX IF NOT EXISTS idx_change_requests_pdi ON pdi_change_requests(pdi_id, status);
+    CREATE INDEX IF NOT EXISTS idx_reflections_employee ON reflection_entries(employee_id, entry_date);
+    CREATE INDEX IF NOT EXISTS idx_pulses_employee ON pulse_checkins(employee_id, week_start);
+    CREATE INDEX IF NOT EXISTS idx_one_on_one_employee ON one_on_one_meetings(employee_id, scheduled_at);
+    CREATE INDEX IF NOT EXISTS idx_agenda_items_meeting ON one_on_one_agenda_items(meeting_id);
+    CREATE INDEX IF NOT EXISTS idx_kudos_to_emp ON kudos_posts(to_employee_id, created_at);
+    CREATE INDEX IF NOT EXISTS idx_integration_events_provider ON integration_events(provider, created_at);
+  `);
+}
+
 /**
  * Aplica as migrações pendentes em ordem. Bancos criados antes do versionamento
  * possuem `user_version = 0` e são tratados como v1.
@@ -708,5 +945,9 @@ export function runMigrations(db: DatabaseSync): void {
   if (version < 6) {
     migrateToV6(db);
     setSchemaVersion(db, 6);
+  }
+  if (version < 7) {
+    migrateToV7(db);
+    setSchemaVersion(db, 7);
   }
 }

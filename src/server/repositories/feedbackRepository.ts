@@ -229,6 +229,7 @@ export class FeedbackRepository {
     cycleId?: number;
     viewerRole?: PersonaRole;
     pendingPdiOnly?: boolean;
+    authorName?: string;
   }): ContinuousFeedback[] {
     const conditions: string[] = [];
     const params: Array<string | number> = [];
@@ -252,6 +253,10 @@ export class FeedbackRepository {
     if (filters?.cycleId) {
       conditions.push('f.cycle_id = ?');
       params.push(filters.cycleId);
+    }
+    if (filters?.authorName) {
+      conditions.push('LOWER(f.author_name) = LOWER(?)');
+      params.push(filters.authorName);
     }
 
     if (filters?.viewerRole === 'employee') {

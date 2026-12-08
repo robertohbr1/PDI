@@ -23,10 +23,10 @@ flowchart LR
 
 ### 1. `src/shared/` — Núcleo Isomórfico
 
-Contém contratos e lógica pura sem dependência de `node:*`, `express` ou APIs exclusivas de navegador (`window`, `document`), organizados em 36 módulos por domínio:
+Contém contratos e lógica pura sem dependência de `node:*`, `express` ou APIs exclusivas de navegador (`window`, `document`), organizados em 46 módulos por domínio:
 
-- **Tipos e rótulos de domínio**: `types.ts`, `catalogTypes.ts`, `learningTypes.ts`, `engagementTypes.ts`, `careerPathTypes.ts`, `recommendationTypes.ts`, `talentGovernanceTypes.ts`, `growthTypes.ts`, `trainingGovernanceTypes.ts`, `enterpriseOpsTypes.ts` e `feedbackTypes.ts`. Exportam interfaces DTO (`camelCase`) e dicionários `*_LABELS` para exibição em PT-BR na UI e em CSVs.
-- **Validação (Zod)**: `schemas.ts`, `catalogSchemas.ts`, `learningSchemas.ts`, `engagementSchemas.ts`, `careerPathSchemas.ts`, `talentGovernanceSchemas.ts`, `growthSchemas.ts`, `trainingGovernanceSchemas.ts`, `enterpriseOpsSchemas.ts` e `feedbackSchemas.ts`. Validam payloads no backend e fornecem os tipos `*Input` consumidos pelos formulários e clientes HTTP do frontend.
+- **Tipos e rótulos de domínio**: `types.ts`, `catalogTypes.ts`, `learningTypes.ts`, `engagementTypes.ts`, `careerPathTypes.ts`, `recommendationTypes.ts`, `talentGovernanceTypes.ts`, `growthTypes.ts`, `trainingGovernanceTypes.ts`, `enterpriseOpsTypes.ts`, `feedbackTypes.ts`, `journeyTypes.ts` e `ecosystemTypes.ts`. Exportam interfaces DTO (`camelCase`) e dicionários `*_LABELS` para exibição em PT-BR na UI e em CSVs.
+- **Validação (Zod)**: `schemas.ts`, `catalogSchemas.ts`, `learningSchemas.ts`, `engagementSchemas.ts`, `careerPathSchemas.ts`, `talentGovernanceSchemas.ts`, `growthSchemas.ts`, `trainingGovernanceSchemas.ts`, `enterpriseOpsSchemas.ts`, `feedbackSchemas.ts`, `journeySchemas.ts` e `ecosystemSchemas.ts`. Validam payloads no backend e fornecem os tipos `*Input` consumidos pelos formulários e clientes HTTP do frontend.
 - **Regras de negócio puras**:
   - `pdiMetrics.ts`: cálculo de progresso, atraso/vencimento, equilíbrio 70-20-10 e normalização de status/progresso da ação.
   - `workflow.ts`: máquina de estados (`canTransitionPdi`), bloqueio de edição (`isPdiLockedForEditing`) e validação pré-envio (`validateBeforeSubmit`).
@@ -40,6 +40,7 @@ Contém contratos e lógica pura sem dependência de `node:*`, `express` ou APIs
   - `talentGovernanceRules.ts`, `growthRules.ts` e `trainingGovernanceRules.ts`: retenção/sucessão, delta longitudinal, carry-over de pendências, alçada dupla (> R\$ 1.500) e eficácia Kirkpatrick.
   - `enterpriseOpsRules.ts`: limite de capacidade por mentor (`canAcceptMentorship`), cálculo de validade de certificações e parser CSV HRIS (`parseEmployeesCsv`).
   - `feedbackCoach.ts`: avaliação de qualidade & detecção de termos enviesados (`evaluateFeedbackQuality`), ratio reconhecimento:construtivo e agrupamento Feedback → PDI (`groupFeedbacksForPdi`).
+  - `smartGoalRules.ts`, `pulseRules.ts`, `pdiVersionDiff.ts`, `opportunityMatchingRules.ts`, `piiMasking.ts` e `icsGenerator.ts`: validação SMART, análise de tendência de pulso e nudges da jornada, diff estrutural entre versões de PDI, matching 70% por lacunas, mascaramento de PII pré-IA e geração RFC 5545 (`.ics`).
 
 ### 2. `src/server/` — Backend Express + SQLite
 
@@ -47,34 +48,36 @@ Contém contratos e lógica pura sem dependência de `node:*`, `express` ou APIs
   1. Resolve caminho do banco (`resolveDefaultDbPath()`).
   2. Executa `backupBeforeMigration(dbPath)` antes de alterar o schema.
   3. Abre o SQLite (`openDatabase`), executa `initializeDatabase(db)` (schema base v1 + `runMigrations(db)`).
-  4. Roda `seedIfEmpty(db)` e `seedCatalogIfEmpty(db)` de forma idempotente.
+  4. Roda `seedIfEmpty(db)`, `seedCatalogIfEmpty(db)` e `seedV7IfEmpty(db)` de forma idempotente.
   5. Executa `NotificationService.runDeadlineSweep()` na subida e agenda um `setInterval` a cada 1 hora (`3_600_000 ms`, com `.unref()`).
   6. Cria o app via `createApp(db, { staticDir })`, sobe o servidor HTTP e trata `SIGINT`/`SIGTERM` fechando o banco.
 - **Aplicação Express (`src/server/app.ts`)**:
   - `createApp(db, options)` é desacoplado de `app.listen()` para permitir testes integrados com Supertest em banco `:memory:`.
-  - Registra parser `express.json({ limit: '8mb' })` antes do global para `/api/actions/:actionId/evidences/file` (upload base64) e `express.json({ limit: '1mb' })` para o restante.
-  - Monta os 17 routers (`/api/dashboard`, `/api/employees`, `/api/cycles`, e demais routers sob `/api`).
+  - Aplica `securityHeaders` antes das rotas, registra parser `express.json({ limit: '8mb' })` antes do global para `/api/actions/:actionId/evidences/file` (upload base64) e `express.json({ limit: '1mb' })` para o restante.
+  - Monta os 20 routers (`/api/dashboard`, `/api/employees`, `/api/cycles`, e demais routers sob `/api`, com `createPdiCollabRouter` montado antes de `createPdisRouter` para `/api/pdis/wizard`).
   - Quando `options.staticDir` existe (`dist/client`), serve arquivos estáticos e fallback SPA (`index.html`) para GETs fora de `/api`.
   - Finaliza a cadeia com `errorHandler`.
 - **Middleware (`src/server/middleware/`)**:
+  - `securityHeaders.ts`: aplica cabeçalhos defensivos (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`).
   - `errorHandler.ts`: define `HttpError(statusCode, code, message, details?)`, `parsePositiveIntParam`, converte `ZodError` em HTTP `400 VALIDATION_ERROR`, mapeia erros de `UNIQUE` / `FOREIGN KEY` do SQLite em HTTP `409`, e loga erros não tratados (`500`) em JSON estruturado.
   - `validate.ts`: `parseBody(schema, payload)`, `parseOptionalPositiveInt` e `parseOptionalString`.
 - **Repositórios (`src/server/repositories/`)**:
-  - 21 classes que recebem `DatabaseSync` no construtor (ex.: `PdiRepository`, `PdiContentRepository`, `CatalogRepository`, `LearningRepository`, `FeedbackRepository`, `ComplianceRepository`, `MentorshipRepository`, `AuditRepository`).
+  - 26 classes que recebem `DatabaseSync` no construtor (incluindo `PdiCollabRepository`, `EmployeeJourneyRepository`, `MarketplaceRepository`, `KudosRepository` e `IntegrationRepository` na v7).
   - Convertem linhas SQLite (`*Row` em `snake_case`) para DTOs tipados (`camelCase`) via funções `map*Row`.
 - **Serviços (`src/server/services/`)**:
-  - `WorkflowService`: valida transição e pré-requisitos, atualiza status + grava evento em `pdi_workflow_events` dentro de uma transação SQLite e dispara notificações.
+  - `WorkflowService`: valida transição e pré-requisitos, atualiza status + grava evento em `pdi_workflow_events`, registra snapshot em `pdi_versions` e dispara notificações.
   - `NotificationService`: cria notificações + registros em `email_outbox` e executa `runDeadlineSweep` com chaves `dedupe_key` determinísticas (prazos, check-ins, certificações, solicitações de feedback e feedbacks pendentes).
   - `FileStorageService`: decodifica base64, valida via `evidenceRules.ts`, grava arquivos com UUID em `PDI_UPLOADS_DIR` e resolve/remove arquivos com `path.basename` contra path traversal.
   - `RecommendationService`: simula prontidão para cargos-alvo e gera recomendações/PDIs 70-20-10 cruzando lacunas, templates, mentores e orçamento.
   - `FeedbackToPdiService`: converte feedbacks em objetivos ou gera PDIs completos agrupando feedbacks por competência com ações 70-20-10, OKR e rastreabilidade (`feedback_pdi_links`).
+  - `PdiWizardService`, `JourneyService`, `AiAssistantService` e `IntegrationService` (`v7`): criação transacional via Wizard SMART, visão agregada "Minha Jornada" + alertas de pulso, assistente de IA plugável (`HeuristicAiProvider` / `OpenAiCompatibleAiProvider`) com mascaramento de PII e despacho de webhooks/LMS Sync.
 
 ### 3. `src/client/` — Frontend React + Tailwind v4
 
-- **Roteamento (`src/client/App.tsx`)**: `BrowserRouter` com 19 páginas (20 rotas declaradas) e fallback `<Navigate to="/" replace />`.
+- **Roteamento (`src/client/App.tsx`)**: `BrowserRouter` com 26 páginas (26 rotas declaradas, incluindo `HomeRoute` que alterna `MyJourneyPage` para `employee` e `DashboardPage` para `manager`/`hr`) e fallback `<Navigate to="/" replace />`.
 - **Estado de Perfil (`src/client/context/PersonaContext.tsx`)**: gerencia `ActivePersona` (`hr`, `manager`, `employee`) persistida no `localStorage` (`pdi_hub_active_persona_v2`) e fornece `employees` e `managers` para o seletor de visão.
 - **Shell e Navegação (`src/client/components/Layout.tsx`)**: define `NAV_GROUPS` com `roles: PersonaRole[]` por item de menu, barra superior com seletor de visão simulada e `NotificationBell` (polling/leitura de notificações).
-- **Clientes HTTP (`src/client/api/`)**: `client.ts` (API v1 + helpers `requestJson<T>`, `toQueryString`, `ApiError`, `formatDateBr`), `v2Client.ts`, `v3Client.ts`, `v4Client.ts`, `v5Client.ts` e `feedbackClient.ts`.
+- **Clientes HTTP (`src/client/api/`)**: `client.ts` (API v1 + helpers `requestJson<T>`, `toQueryString`, `ApiError`, `formatDateBr`), `v2Client.ts`, `v3Client.ts`, `v4Client.ts`, `v5Client.ts`, `feedbackClient.ts`, `journeyClient.ts` e `ecosystemClient.ts`.
 - **Impressão (`src/client/index.css` e `PdiPrintView.tsx`)**: regras `@media print` com `.no-print`, `.print-only` e `.print-break-inside-avoid` para layout A4.
 
 ## Convenções Técnicas e Armadilhas

@@ -113,10 +113,14 @@ export const createPdiSchema = z.object({
     .max(1000),
   strengths: z.string().trim().max(1500).default(''),
   improvementAreas: z.string().trim().max(1500).default(''),
+  careerAspirations: z.string().trim().max(1500).optional(),
+  motivators: z.string().trim().max(1000).optional(),
+  energyDrainers: z.string().trim().max(1000).optional(),
   planType: pdiPlanTypeSchema.optional().default('career_pdi'),
   status: pdiStatusSchema.default('draft'),
   actorName: z.string().trim().max(120).optional(),
   actorRole: personaRoleSchema.optional(),
+  createdByRole: personaRoleSchema.optional(),
 });
 
 export const updatePdiSchema = createPdiSchema

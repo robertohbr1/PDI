@@ -248,6 +248,7 @@ export interface PdiSummary {
   title: string;
   careerGoal: string;
   planType: PdiPlanType;
+  createdByRole: PersonaRole;
   carriedFromPdiId: number | null;
   employeeAcknowledgedAt: string | null;
   managerAcknowledgedAt: string | null;
@@ -270,9 +271,13 @@ export interface PdiDetail {
   id: number;
   title: string;
   careerGoal: string;
+  careerAspirations: string;
+  motivators: string;
+  energyDrainers: string;
   strengths: string;
   improvementAreas: string;
   planType: PdiPlanType;
+  createdByRole: PersonaRole;
   carriedFromPdiId: number | null;
   employeeAcknowledgedAt: string | null;
   employeeAcknowledgedBy: string;

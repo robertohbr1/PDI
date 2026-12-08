@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Download } from 'lucide-react';
 import type { ExecutiveReportData } from '../../shared/engagementTypes.js';
+import type { EmployeeDrivenAnalytics } from '../../shared/journeyTypes.js';
 import type { Cycle } from '../../shared/types.js';
 import { ApiError, apiClient } from '../api/client.js';
+import { journeyClient } from '../api/journeyClient.js';
 import { formatCurrencyBr, v2Client } from '../api/v2Client.js';
 
 export function ReportsPage() {
@@ -11,6 +13,7 @@ export function ReportsPage() {
     undefined,
   );
   const [report, setReport] = useState<ExecutiveReportData | null>(null);
+  const [autoralAnalytics, setAutoralAnalytics] = useState<EmployeeDrivenAnalytics | null>(null);
   const [loading, setLoading] = useState(true);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
@@ -18,12 +21,14 @@ export function ReportsPage() {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [cycleList, rep] = await Promise.all([
+      const [cycleList, rep, autoral] = await Promise.all([
         apiClient.listCycles(),
         v2Client.getExecutiveReport(selectedCycleId),
+        journeyClient.getEmployeeDrivenAnalytics(selectedCycleId),
       ]);
       setCycles(cycleList);
       setReport(rep);
+      setAutoralAnalytics(autoral);
     } catch (error) {
       setErrorMsg(
         error instanceof ApiError
@@ -244,6 +249,88 @@ export function ReportsPage() {
               </div>
             </div>
           </div>
+
+          {autoralAnalytics ? (
+            <div className="rounded-2xl border border-indigo-200 bg-white p-6 shadow-xs space-y-4">
+              <div>
+                <h2 className="text-base font-bold text-slate-900">
+                  People Analytics — Protagonismo & PDI Autoral ({autoralAnalytics.cycleName})
+                </h2>
+                <p className="text-xs text-slate-500">
+                  Acompanhamento de planos iniciados pelo avaliado, adoção de pulso/1:1/diário e
+                  correlação com retenção e desempenho.
+                </p>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 text-xs">
+                <div className="rounded-xl bg-indigo-50 p-3">
+                  <p className="text-indigo-700">Criados pelo Avaliado</p>
+                  <p className="mt-1 text-xl font-bold text-indigo-950">
+                    {autoralAnalytics.employeeCreatedPercent}%
+                  </p>
+                  <p className="text-[11px] text-indigo-700">
+                    {autoralAnalytics.employeeCreatedPdis}/{autoralAnalytics.totalPdis} PDIs
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-slate-500">Conclusão de Ações</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">
+                    {autoralAnalytics.actionCompletionRatePercent}%
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-slate-500">Adoção Pulso Semanal</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">
+                    {autoralAnalytics.pulseAdoptionPercent}%
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-slate-500">Adoção 1:1 Colaborativo</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">
+                    {autoralAnalytics.oneOnOneAdoptionPercent}%
+                  </p>
+                </div>
+                <div className="rounded-xl bg-slate-50 p-3">
+                  <p className="text-slate-500">Backlog Convertido</p>
+                  <p className="mt-1 text-xl font-bold text-slate-900">
+                    {autoralAnalytics.backlogConvertedPercent}%
+                  </p>
+                  <p className="text-[11px] text-slate-500">
+                    {autoralAnalytics.reflectionCount} reflexão(ões) no diário
+                  </p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b border-slate-200 text-slate-500">
+                      <th className="py-2 pr-3">Departamento</th>
+                      <th className="py-2 pr-3">PDIs</th>
+                      <th className="py-2 pr-3">% Autoral</th>
+                      <th className="py-2 pr-3">Progresso Médio</th>
+                      <th className="py-2 pr-3">Risco Retenção Alto</th>
+                      <th className="py-2">Alta Perf./Potencial (9-Box)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-100">
+                    {autoralAnalytics.departmentCorrelation.map((row) => (
+                      <tr key={row.department}>
+                        <td className="py-2 pr-3 font-semibold text-slate-900">{row.department}</td>
+                        <td className="py-2 pr-3">{row.totalPdis}</td>
+                        <td className="py-2 pr-3 font-semibold text-indigo-700">
+                          {row.employeeCreatedPercent}%
+                        </td>
+                        <td className="py-2 pr-3">{row.averageProgress}%</td>
+                        <td className="py-2 pr-3 text-rose-700">{row.highRetentionRiskCount}</td>
+                        <td className="py-2 text-emerald-700">{row.releasedHighPerformersCount}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : null}
         </>
       ) : null}
     </div>

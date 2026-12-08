@@ -7,6 +7,7 @@ import {
   type WorkflowTransitionCommand,
 } from '../../shared/workflow.js';
 import { HttpError } from '../middleware/errorHandler.js';
+import { PdiCollabRepository } from '../repositories/pdiCollabRepository.js';
 import { PdiRepository } from '../repositories/pdiRepository.js';
 import { NotificationService } from './notificationService.js';
 
@@ -129,6 +130,13 @@ export class WorkflowService {
     }
 
     const updated = this.pdiRepo.getDetail(pdiId)!;
+    const collab = new PdiCollabRepository(this.db);
+    collab.createVersionSnapshot(
+      pdiId,
+      COMMAND_TO_EVENT_ACTION[command],
+      input.actorName,
+      input.actorRole,
+    );
     return { pdi: updated, warnings };
   }
 }

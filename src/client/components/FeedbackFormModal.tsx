@@ -25,6 +25,7 @@ import {
 } from '../../shared/feedbackTypes.js';
 import type { Cycle, Employee } from '../../shared/types.js';
 import { ApiError } from '../api/client.js';
+import { ecosystemClient } from '../api/ecosystemClient.js';
 import { feedbackClient } from '../api/feedbackClient.js';
 import { usePersona } from '../context/PersonaContext.js';
 import { Modal } from './Modal.js';
@@ -79,7 +80,38 @@ export function FeedbackFormModal({
   const [feedforward, setFeedforward] = useState('');
   const [valuesTags, setValuesTags] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
+  const [rewritingAi, setRewritingAi] = useState(false);
+  const [aiImprovements, setAiImprovements] = useState<string[]>([]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  async function handleAiRewrite() {
+    if (situation.trim().length < 3 || behavior.trim().length < 3 || impact.trim().length < 3) {
+      setErrorMsg('Preencha Situação, Comportamento e Impacto para usar o assistente de tom.');
+      return;
+    }
+    setRewritingAi(true);
+    setErrorMsg(null);
+    try {
+      const res = await ecosystemClient.rewriteFeedback({
+        actorName: persona.actorName,
+        actorRole: persona.role,
+        optIn: true,
+        situation,
+        behavior,
+        impact,
+        feedforward,
+      });
+      setSituation(res.rewrittenSituation);
+      setBehavior(res.rewrittenBehavior);
+      setImpact(res.rewrittenImpact);
+      setFeedforward(res.rewrittenFeedforward);
+      setAiImprovements(res.improvementsApplied);
+    } catch (error) {
+      setErrorMsg(error instanceof ApiError ? error.message : 'Erro ao reescrever feedback.');
+    } finally {
+      setRewritingAi(false);
+    }
+  }
 
   useEffect(() => {
     if (!open) return;
@@ -543,6 +575,15 @@ export function FeedbackFormModal({
               <span>Coach de Qualidade & Anti-Viés</span>
             </div>
             <div className="flex items-center gap-2">
+              <button
+                type="button"
+                disabled={rewritingAi}
+                onClick={() => void handleAiRewrite()}
+                className="inline-flex items-center gap-1 rounded-lg border border-indigo-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-indigo-700 hover:bg-indigo-50 disabled:opacity-60"
+              >
+                <Wand2 className="h-3 w-3" />
+                <span>{rewritingAi ? 'Ajustando...' : 'IA: Melhorar tom / anti-viés'}</span>
+              </button>
               <span
                 className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${
                   qualityReport.level === 'excellent'
@@ -595,6 +636,11 @@ export function FeedbackFormModal({
               </li>
             ))}
           </ul>
+          {aiImprovements.length > 0 ? (
+            <p className="mt-2 rounded-lg bg-indigo-50 px-2.5 py-1.5 text-[11px] text-indigo-900">
+              <strong>IA aplicada:</strong> {aiImprovements.join(' · ')}
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-wrap justify-end gap-2 border-t border-slate-200 pt-3">

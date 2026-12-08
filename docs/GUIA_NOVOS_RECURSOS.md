@@ -38,18 +38,18 @@ Ao criar um recurso completo (novo domínio com tabela, API e tela), normalmente
 
 - **Nunca altere o histórico já aplicado**: não modifique a função de criação v1 em `schema.ts` nem a migração v2 em `migrations.ts` para bancos existentes; crie uma nova etapa incremental.
 - Em `src/server/db/migrations.ts`:
-  1. Incremente `CURRENT_SCHEMA_VERSION` (ex.: de `6` para `7`).
-  2. Crie uma função `migrateToV7(db: DatabaseSync)` com `CREATE TABLE IF NOT EXISTS ...`, índices e/ou `addColumnIfMissing(...)`.
+  1. Incremente `CURRENT_SCHEMA_VERSION` (ex.: de `7` para `8`).
+  2. Crie uma função `migrateToV8(db: DatabaseSync)` com `CREATE TABLE IF NOT EXISTS ...`, índices e/ou `addColumnIfMissing(...)`.
   3. Em `runMigrations(db)`, adicione:
      ```ts
-     if (version < 7) {
-       migrateToV7(db);
-       setSchemaVersion(db, 7);
+     if (version < 8) {
+       migrateToV8(db);
+       setSchemaVersion(db, 8);
      }
      ```
 - **Alterações que exigem reconstrução de tabela** (como mudar uma constraint `CHECK (...)` ou `ON DELETE`): siga o padrão de `rebuildPdisTableWithWorkflowStatus` em `migrations.ts` (`PRAGMA foreign_keys = OFF` fora da transação -> `BEGIN` -> `CREATE TABLE *_new` -> `INSERT ... SELECT` -> `DROP TABLE` -> `ALTER TABLE ... RENAME` -> `PRAGMA foreign_key_check` -> `COMMIT` -> `PRAGMA foreign_keys = ON` no `finally`).
 - **Backup automático**: `backupBeforeMigration` em `src/server/db/backup.ts` já compara `PRAGMA user_version < CURRENT_SCHEMA_VERSION` e copia `.sqlite`, `-wal` e `-shm` antes de migrar.
-- **Seeds**: se o recurso precisar de registros iniciais (catálogos, templates), adicione inserção idempotente em `seedCatalog.ts` (ou `seed.ts`) usando `SELECT COUNT(*)` ou `INSERT OR IGNORE`.
+- **Seeds**: se o recurso precisar de registros iniciais (catálogos, templates), adicione inserção idempotente em `seedCatalog.ts` ou `seedV7.ts` (ou `seed.ts`) usando `SELECT COUNT(*)` ou `INSERT OR IGNORE`.
 
 ### Etapa 3: Repositório (`src/server/repositories/`)
 
@@ -133,6 +133,7 @@ Antes de concluir a entrega, execute:
 
 ```bash
 npm run typecheck
+npm run lint
 npm test
 npm run build
 ```

@@ -6,6 +6,7 @@ import {
   ExternalLink,
   Plus,
   Search,
+  Sparkles,
 } from 'lucide-react';
 import {
   PDI_PLAN_TYPE_LABELS,
@@ -115,6 +116,14 @@ export function PdisPage() {
             <Download className="h-4 w-4" />
             <span>Exportar CSV</span>
           </a>
+
+          <Link
+            to="/pdis/novo-wizard"
+            className="inline-flex items-center gap-2 rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-semibold text-indigo-700 hover:bg-indigo-100"
+          >
+            <Sparkles className="h-4 w-4" />
+            <span>Wizard: Criar meu PDI</span>
+          </Link>
 
           <button
             type="button"

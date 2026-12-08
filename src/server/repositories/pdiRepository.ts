@@ -54,6 +54,10 @@ interface PdiBaseRow {
   strengths: string;
   improvement_areas: string;
   plan_type: PdiPlanType;
+  created_by_role: PersonaRole;
+  career_aspirations: string;
+  motivators: string;
+  energy_drainers: string;
   carried_from_pdi_id: number | null;
   employee_acknowledged_at: string | null;
   employee_acknowledged_by: string;
@@ -362,6 +366,7 @@ export class PdiRepository {
         title: row.title,
         careerGoal: row.career_goal,
         planType: row.plan_type ?? 'career_pdi',
+        createdByRole: row.created_by_role ?? 'employee',
         carriedFromPdiId: row.carried_from_pdi_id ?? null,
         employeeAcknowledgedAt: row.employee_acknowledged_at ?? null,
         managerAcknowledgedAt: row.manager_acknowledged_at ?? null,
@@ -400,6 +405,10 @@ export class PdiRepository {
           strengths: string;
           improvement_areas: string;
           plan_type: PdiPlanType;
+          created_by_role: PersonaRole;
+          career_aspirations: string;
+          motivators: string;
+          energy_drainers: string;
           carried_from_pdi_id: number | null;
           employee_acknowledged_at: string | null;
           employee_acknowledged_by: string;
@@ -507,9 +516,13 @@ export class PdiRepository {
       id: row.id,
       title: row.title,
       careerGoal: row.career_goal,
+      careerAspirations: row.career_aspirations ?? '',
+      motivators: row.motivators ?? '',
+      energyDrainers: row.energy_drainers ?? '',
       strengths: row.strengths,
       improvementAreas: row.improvement_areas,
       planType: row.plan_type ?? 'career_pdi',
+      createdByRole: row.created_by_role ?? 'employee',
       carriedFromPdiId: row.carried_from_pdi_id ?? null,
       employeeAcknowledgedAt: row.employee_acknowledged_at ?? null,
       employeeAcknowledgedBy: row.employee_acknowledged_by ?? '',
@@ -536,8 +549,11 @@ export class PdiRepository {
     const employee = this.employees.getById(input.employeeId);
     const result = this.db
       .prepare(`
-        INSERT INTO pdis (employee_id, cycle_id, title, career_goal, strengths, improvement_areas, plan_type, status, created_at, updated_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO pdis (
+          employee_id, cycle_id, title, career_goal, strengths, improvement_areas,
+          career_aspirations, motivators, energy_drainers, plan_type, created_by_role, status, created_at, updated_at
+        )
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
       `)
       .run(
         input.employeeId,
@@ -546,7 +562,11 @@ export class PdiRepository {
         input.careerGoal,
         input.strengths,
         input.improvementAreas,
+        input.careerAspirations ?? '',
+        input.motivators ?? '',
+        input.energyDrainers ?? '',
         input.planType ?? 'career_pdi',
+        input.createdByRole ?? input.actorRole ?? 'employee',
         input.status,
         nowIso,
         nowIso,
@@ -584,7 +604,8 @@ export class PdiRepository {
     this.db
       .prepare(`
         UPDATE pdis
-        SET cycle_id = ?, title = ?, career_goal = ?, strengths = ?, improvement_areas = ?, plan_type = ?, status = ?, updated_at = ?
+        SET cycle_id = ?, title = ?, career_goal = ?, strengths = ?, improvement_areas = ?,
+            career_aspirations = ?, motivators = ?, energy_drainers = ?, plan_type = ?, status = ?, updated_at = ?
         WHERE id = ?
       `)
       .run(
@@ -593,6 +614,9 @@ export class PdiRepository {
         input.careerGoal ?? existing.careerGoal,
         input.strengths ?? existing.strengths,
         input.improvementAreas ?? existing.improvementAreas,
+        input.careerAspirations ?? existing.careerAspirations,
+        input.motivators ?? existing.motivators,
+        input.energyDrainers ?? existing.energyDrainers,
         input.planType ?? existing.planType,
         input.status ?? existing.status,
         nowIso,
